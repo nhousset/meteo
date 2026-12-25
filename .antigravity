@@ -1,0 +1,28 @@
+# Project Rules: Station Météo Bresser (WSLink) - PHP / JSON
+
+## Stack & Constraints
+- Language: PHP 8.3 (vanilla, zero external frameworks, zero Composer dependencies).
+- Storage: Lightweight JSON / JSONL file storage only (no MySQL, no SQLite).
+- Environment: Official `php:8.3-apache` Docker image, exposed on host port `6584`.
+- Language for UI & comments: French.
+
+## Project Structure
+- Root directory:
+  - `README.md`: Documentation complète d'installation, configuration WSLink et lancement.
+  - `run.sh`: Executable Bash script (`chmod +x`) that builds the Docker image and runs the container on port `6584` (mapping `./src/data` as a persistent volume).
+  - `Dockerfile`: Based on `php:8.3-apache`, copying `src/` into `/var/www/html/` and setting `www-data` ownership on `/var/www/html/data`.
+- `src/`: All PHP, HTML, CSS, JS application source files:
+  - `src/config.php`: Secret key/token, timezone (`Europe/Paris`), retention settings, and storage paths.
+  - `src/api/meteo.php`: Ingestion endpoint receiving HTTP GET requests from Bresser / WSLink (Wunderground protocol) and optional HTTP POST (Ecowitt compatibility).
+  - `src/api/data.php`: Clean JSON API endpoint serving `current.json`, daily history (`?date=YYYY-MM-DD`), and `daily_summary.json`.
+  - `src/data/`: Protected directory (with `.htaccess` `Require all denied`) storing `current.json`, `history/YYYY-MM-DD.jsonl`, and `daily_summary.json`.
+  - `src/index.php`: Responsive dark-mode weather dashboard (French UI, Chart.js via CDN).
+  - `src/assets/style.css`: Modern dark UI styles.
+
+## Coding Standards
+- Convert imperial units (`tempf`, `dewptf`, `baromin`, `windspeedmph`, `windgustmph`, `dailyrainin`, `rainin`) to metric (`°C`, `hPa`, `km/h`, `mm`) upon ingestion.
+- Use `LOCK_EX` (`file_put_contents(..., LOCK_EX)`) to prevent JSON corruption on concurrent writes.
+- Always return HTTP `200` with body `success` on valid ingestion (required by WSLink/Bresser).
+- Validate `PASSWORD` (or `?token=`) strictly using `hash_equals()`.
+- Never emit PHP notices/warnings when an optional sensor field is missing.
+- Keep JSON keys short in `.jsonl` history files (`t`, `temp`, `hum`, `pres`, `wind`, `gust`, `dir`, `rain`, `dew`) and round numeric values (1 decimal max, 2 for rain).
