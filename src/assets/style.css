@@ -823,6 +823,38 @@ body {
     word-break: break-all;
 }
 
+.diag-banner {
+    margin-bottom: 1rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--status-wait-border);
+    background: var(--status-wait-bg);
+    color: var(--status-wait-text);
+    font-size: 0.84rem;
+    line-height: 1.45;
+}
+
+.diag-banner.is-ok {
+    border-color: var(--status-ok-border);
+    background: var(--status-ok-bg);
+    color: var(--status-ok-text);
+}
+
+.diag-banner.is-err {
+    border-color: var(--status-warn-border);
+    background: var(--status-warn-bg);
+    color: var(--status-warn-text);
+}
+
+.diag-banner strong {
+    font-weight: 700;
+}
+
+.diag-banner code {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+}
+
 /* Pied de page */
 .app-footer {
     margin-top: 1.75rem;

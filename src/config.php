@@ -24,7 +24,12 @@ const DATA_DIR = __DIR__ . '/data';
 const HISTORY_DIR = DATA_DIR . '/history';
 const CURRENT_FILE = DATA_DIR . '/current.json';
 const DAILY_SUMMARY_FILE = DATA_DIR . '/daily_summary.json';
+const DIAGNOSTIC_FILE = DATA_DIR . '/last_diagnostic.json';
 const INGEST_LOCK_FILE = DATA_DIR . '/.ingest.lock';
+
+// Ports exposés par run.sh (6584 = HTTP dashboard, 6585 = HTTPS/SSL dédié aux stations Bresser WSLink)
+const HTTP_PORT_DEFAULT = 6584;
+const HTTPS_PORT_DEFAULT = 6585;
 
 // Durée de rétention des fichiers historiques journaliers (en jours)
 const RETENTION_DAYS = 365;

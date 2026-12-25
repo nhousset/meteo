@@ -7,7 +7,8 @@ cd "${SCRIPT_DIR}"
 
 IMAGE_NAME="meteo-bresser"
 CONTAINER_NAME="meteo-bresser"
-HOST_PORT="6584"
+HOST_HTTP_PORT="6584"
+HOST_HTTPS_PORT="6585"
 DATA_DIR="${SCRIPT_DIR}/src/data"
 
 echo "==> Préparation du répertoire de données persistantes..."
@@ -35,11 +36,12 @@ if docker ps -a --format '{{.Names}}' | grep -Fxq "${CONTAINER_NAME}"; then
     docker rm -f "${CONTAINER_NAME}" >/dev/null
 fi
 
-echo "==> Démarrage du conteneur '${CONTAINER_NAME}' sur le port ${HOST_PORT}..."
+echo "==> Démarrage du conteneur '${CONTAINER_NAME}' (HTTP : ${HOST_HTTP_PORT}, HTTPS Bresser : ${HOST_HTTPS_PORT})..."
 docker run -d \
     --name "${CONTAINER_NAME}" \
     --restart unless-stopped \
-    -p "${HOST_PORT}:80" \
+    -p "${HOST_HTTP_PORT}:80" \
+    -p "${HOST_HTTPS_PORT}:443" \
     -v "${DATA_DIR}:/var/www/html/data" \
     "${IMAGE_NAME}" >/dev/null
 
@@ -47,6 +49,11 @@ docker run -d \
 docker exec "${CONTAINER_NAME}" chown -R www-data:www-data /var/www/html/data
 docker exec "${CONTAINER_NAME}" chmod -R 775 /var/www/html/data
 
+# Détection indicative de l'IP locale du serveur
+LOCAL_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+DISPLAY_HOST="${LOCAL_IP:-IP_DU_SERVEUR}"
+
 echo "==> Serveur météo Bresser démarré avec succès !"
-echo "    Dashboard : http://localhost:${HOST_PORT}/"
-echo "    Ingestion : http://localhost:${HOST_PORT}/api/meteo.php"
+echo "    Dashboard Web (HTTP)              : http://${DISPLAY_HOST}:${HOST_HTTP_PORT}/"
+echo "    Champ URL dans WSLink (HTTPS SSL) : ${DISPLAY_HOST}:${HOST_HTTPS_PORT}"
+echo "    Champ URL alternatif (HTTP)       : ${DISPLAY_HOST}:${HOST_HTTP_PORT}"

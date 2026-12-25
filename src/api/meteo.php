@@ -9,15 +9,72 @@ declare(strict_types=1);
  * Répond systématiquement HTTP 200 avec le corps exact "success" en cas de requête valide.
  */
 
+// Les stations Bresser ferment souvent la connexion TCP dès l'envoi de la requête sans attendre la réponse :
+// continuer l'exécution jusqu'au bout pour ne jamais interrompre l'écriture des fichiers JSON.
+ignore_user_abort(true);
+
 // Désactiver tout affichage d'erreur dans la réponse HTTP afin de ne jamais polluer la sortie
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
 require_once __DIR__ . '/../config.php';
 
-// Vérification de la méthode HTTP (GET pour Wunderground/WSLink, POST pour Ecowitt)
+/**
+ * Enregistre une trace légère de la dernière requête reçue (sans jamais stocker les mots de passe)
+ * afin d'afficher un diagnostic en direct dans l'onglet Aide du dashboard.
+ *
+ * @param array<string, mixed> $payload
+ */
+function enregistrerDiagnostic(int $httpCode, string $message, array $payload): void
+{
+    if (!is_dir(DATA_DIR) && !@mkdir(DATA_DIR, 0775, true) && !is_dir(DATA_DIR)) {
+        return;
+    }
+
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+
+    $protocolDetected = 'Inconnu';
+    if (isset($payload['wsid']) || isset($payload['t1tem']) || isset($payload['rbar'])) {
+        $protocolDetected = 'WSLink natif';
+    } elseif (isset($payload['tempf']) || isset($payload['baromin']) || isset($payload['ID'])) {
+        $protocolDetected = 'Wunderground / PWS';
+    } elseif (isset($payload['PASSKEY']) || isset($payload['baromrelin'])) {
+        $protocolDetected = 'Ecowitt';
+    }
+
+    $keys = array_slice(
+        array_map(static fn($k): string => substr((string) $k, 0, 32), array_keys($payload)),
+        0,
+        40
+    );
+
+    $now = time();
+    $diag = [
+        'timestamp'     => $now,
+        'date'          => date('Y-m-d', $now),
+        'time'          => date('H:i:s', $now),
+        'method'        => $_SERVER['REQUEST_METHOD'] ?? 'GET',
+        'scheme'        => $isHttps ? 'HTTPS' : 'HTTP',
+        'uri_path'      => (string) (parse_url($_SERVER['REQUEST_URI'] ?? '/api/meteo.php', PHP_URL_PATH) ?: '/api/meteo.php'),
+        'remote_ip'     => $_SERVER['HTTP_X_FORWARDED_FOR'] ?? ($_SERVER['REMOTE_ADDR'] ?? ''),
+        'http_code'     => $httpCode,
+        'status'        => $message,
+        'protocol'      => $protocolDetected,
+        'received_keys' => $keys,
+    ];
+
+    @file_put_contents(
+        DIAGNOSTIC_FILE,
+        json_encode($diag, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n",
+        LOCK_EX
+    );
+}
+
+// Vérification de la méthode HTTP (GET pour Wunderground/WSLink, POST pour WSLink/Ecowitt)
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($method !== 'GET' && $method !== 'POST') {
+    enregistrerDiagnostic(405, 'Méthode HTTP non autorisée : ' . $method, []);
     http_response_code(405);
     header('Allow: GET, POST');
     header('Content-Type: text/plain; charset=UTF-8');
@@ -25,8 +82,23 @@ if ($method !== 'GET' && $method !== 'POST') {
     exit;
 }
 
-// Fusion des paramètres GET et POST (GET prioritaire s'il est présent)
-$payload = array_merge($_POST, $_GET);
+// Fusion des paramètres GET, POST et éventuel corps JSON
+$jsonBody = [];
+if ($method === 'POST' && $_POST === []) {
+    $rawInput = @file_get_contents('php://input');
+    if (is_string($rawInput) && $rawInput !== '') {
+        $decodedInput = json_decode($rawInput, true);
+        if (is_array($decodedInput)) {
+            $jsonBody = $decodedInput;
+        } else {
+            parse_str($rawInput, $parsedForm);
+            if (is_array($parsedForm)) {
+                $jsonBody = $parsedForm;
+            }
+        }
+    }
+}
+$payload = array_merge($jsonBody, $_POST, $_GET);
 
 // Extraction du jeton d'authentification ("Touche de station" : PASSWORD Wunderground, wspw WSLink, token ou PASSKEY Ecowitt)
 $providedToken = '';
@@ -53,6 +125,7 @@ if (
     && $providedStationId !== null
     && !hash_equals((string) STATION_ID, $providedStationId)
 ) {
+    enregistrerDiagnostic(403, 'Refusé : ID de la station incorrect (reçu "' . substr($providedStationId, 0, 16) . '", attendu "' . STATION_ID . '")', $payload);
     http_response_code(403);
     header('Content-Type: text/plain; charset=UTF-8');
     echo 'Accès refusé';
@@ -61,6 +134,11 @@ if (
 
 // Validation en temps constant de la clé secrète contre les attaques temporelles
 if ($providedToken === '' || !hash_equals((string) SECRET_KEY, $providedToken)) {
+    enregistrerDiagnostic(
+        403,
+        $providedToken === '' ? 'Refusé : Touche de station (clé) absente' : 'Refusé : Touche de station (clé) incorrecte',
+        $payload
+    );
     http_response_code(403);
     header('Content-Type: text/plain; charset=UTF-8');
     echo 'Accès refusé';
@@ -468,6 +546,8 @@ try {
         json_encode($newSummaryPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n",
         LOCK_EX
     );
+
+    enregistrerDiagnostic(200, 'Relevé reçu et enregistré avec succès', $payload);
 } finally {
     flock($lockHandle, LOCK_UN);
     fclose($lockHandle);

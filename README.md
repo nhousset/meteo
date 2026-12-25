@@ -61,18 +61,20 @@ const RETENTION_DAYS = 365; // Nombre de jours d'historique conservés
 
 ### B. Configurer l'application mobile **WSLink** (écran « Serveur météo → Autre serveur »)
 
-Dans l'application **WSLink** connectée à votre station météo Bresser, ouvrez **Serveur météo → Autre serveur** (retrouvez aussi ces informations prêtes à copier dans l'onglet **Aide** de la webapp) :
+Dans l'application **WSLink** connectée à votre station météo Bresser, ouvrez **Serveur météo → Autre serveur** (retrouvez aussi ces informations et un **diagnostic de réception en direct** dans l'onglet **Aide** de la webapp) :
 
 | Champ dans WSLink | Valeur à saisir |
 | :--- | :--- |
-| **URL** | `http://<IP_DU_SERVEUR>:6584/api/meteo.php` *(ex. `http://192.168.1.50:6584/api/meteo.php` — l'URL courte `http://192.168.1.50:6584` est également acceptée)* |
+| **URL** | **`<IP_LOCALE_DU_SERVEUR>:6585`** *(ex. `192.168.1.50:6585` — **SANS `http://`, SANS `https://` et SANS `/api/meteo.php`** !)* |
 | **ID de la station** | `1` *(correspond à `STATION_ID` dans `src/config.php`)* |
 | **Touche de station** | `1` *(correspond à `SECRET_KEY` dans `src/config.php`)* |
 | **Intervalle de téléchargement** | `1 minute` |
 | **Télécharger** | **Activé** (basculer l'interrupteur à droite) |
 | **Validation** | Appuyer sur le bouton **Économiser** en bas de l'écran |
 
-> **Note de compatibilité :** Le conteneur Apache redirige automatiquement vers `/api/meteo.php` les chemins standards ajoutés par les différents firmwares Bresser (`/weatherstation/updateweatherstation.php` en protocole Wunderground et `/data/upload.php` en protocole natif WSLink).
+> **Pourquoi `IP:6585` sans `http://` ni chemin ?**
+> 1. Dans le champ `URL` de l'écran *Autre serveur*, le firmware de la station attend uniquement `HÔTE:PORT` et ajoute lui-même `/data/upload.php` ou `/weatherstation/updateweatherstation.php` (ajouter `http://` ou un chemin empêche la station de résoudre l'hôte).
+> 2. Les stations Bresser sous WSLink envoient leurs mesures **uniquement en HTTPS/SSL** avec des suites de chiffrement RSA historiques (`AES128-SHA` / `AES256-SHA`) qui échouent sur un port HTTP classique (`6584`) et sont rejetées par défaut par Cloudflare/Traefik. Le port **`6585`** du conteneur active SSL avec un certificat auto-signé (accepté par la station) et ces suites RSA (`@SECLEVEL=1`). *(Si vous possédez un ancien modèle Bresser non-SSL, utilisez `<IP_LOCALE_DU_SERVEUR>:6584`.)*
 
 ---
 

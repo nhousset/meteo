@@ -4,4 +4,8 @@
     # Rediriger vers api/meteo.php tout chemin standard ajouté automatiquement par WSLink / Bresser
     RewriteRule (^|/)weatherstation/updateweatherstation\.php$ api/meteo.php [L,QSA]
     RewriteRule ^api/meteo\.php/.+$ api/meteo.php [L,QSA]
+
+    # Tout autre endpoint .php inexistant appelé par un firmware météo est routé vers api/meteo.php
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteRule \.php$ api/meteo.php [L,QSA]
 </IfModule>

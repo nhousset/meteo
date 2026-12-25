@@ -1,6 +1,7 @@
 # Données météo générées à l'exécution
 src/data/current.json
 src/data/daily_summary.json
+src/data/last_diagnostic.json
 src/data/history/*.jsonl
 src/data/.ingest.lock
 

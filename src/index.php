@@ -19,27 +19,24 @@ $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
 $stationIdVal = htmlspecialchars((string) STATION_ID, ENT_QUOTES, 'UTF-8');
 $secretKeyVal = htmlspecialchars((string) SECRET_KEY, ENT_QUOTES, 'UTF-8');
 
-// Détermination automatique de l'URL serveur courante pour l'onglet Aide
+// Détermination automatique de l'adresse serveur pour l'onglet Aide
+// Important : dans WSLink ("Autre serveur"), le champ URL attend uniquement "HÔTE:PORT" SANS http:// ni chemin !
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
     || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 $scheme = $isHttps ? 'https' : 'http';
-$rawHttpHost = $_SERVER['HTTP_HOST'] ?? 'localhost:6584';
+$rawHttpHost = $_SERVER['HTTP_HOST'] ?? ('localhost:' . HTTP_PORT_DEFAULT);
 $parsedHost = parse_url($scheme . '://' . $rawHttpHost);
 $hostOnly = $parsedHost['host'] ?? 'localhost';
-$portOnly = isset($parsedHost['port']) ? (string) $parsedHost['port'] : ($isHttps ? '443' : '80');
-$baseDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
-$endpointPath = ($baseDir !== '' ? $baseDir : '') . '/api/meteo.php';
-$fullEndpointUrl = $scheme . '://' . $rawHttpHost . $endpointPath;
+$wslinkHttpsTarget = $hostOnly . ':' . HTTPS_PORT_DEFAULT;
+$wslinkHttpTarget = $hostOnly . ':' . HTTP_PORT_DEFAULT;
 
-$hostOnlySafe = htmlspecialchars($hostOnly, ENT_QUOTES, 'UTF-8');
-$portOnlySafe = htmlspecialchars($portOnly, ENT_QUOTES, 'UTF-8');
-$endpointPathSafe = htmlspecialchars($endpointPath, ENT_QUOTES, 'UTF-8');
-$fullEndpointUrlSafe = htmlspecialchars($fullEndpointUrl, ENT_QUOTES, 'UTF-8');
-$curlSampleUrl = $fullEndpointUrl
-    . '?ID=' . rawurlencode((string) STATION_ID)
-    . '&PASSWORD=' . rawurlencode((string) SECRET_KEY)
-    . '&dateutc=now&tempf=68.9&humidity=58&dewptf=53.6&baromin=29.98&windspeedmph=7.5&windgustmph=14.2&winddir=245&rainin=0.00&dailyrainin=0.12&action=updateraw';
-$curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOTES, 'UTF-8');
+$wslinkHttpsTargetSafe = htmlspecialchars($wslinkHttpsTarget, ENT_QUOTES, 'UTF-8');
+$wslinkHttpTargetSafe = htmlspecialchars($wslinkHttpTarget, ENT_QUOTES, 'UTF-8');
+$curlSampleUrl = 'https://' . $wslinkHttpsTarget . '/data/upload.php'
+    . '?wsid=' . rawurlencode((string) STATION_ID)
+    . '&wspw=' . rawurlencode((string) SECRET_KEY)
+    . '&t1cn=1&t1tem=10.5&t1hum=90&rbar=1012.9&t1dew=9.0&t1ws=2.5&t1wgust=4.2&t1wdir=220&t1rainra=0.0&t1raindy=0.0';
+$curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -379,23 +376,29 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
 
             <!-- ONGLET 2 : AIDE & CONFIGURATION WSLINK -->
             <div class="tab-panel" id="panel-aide" role="tabpanel" aria-labelledby="tab-aide" hidden>
+                <!-- Diagnostic de réception en direct -->
+                <div class="diag-banner" id="diag-banner" role="status" aria-live="polite">
+                    <strong>Diagnostic de réception :</strong>
+                    <span id="diag-text">Aucune requête de la station n'a encore atteint ce serveur.</span>
+                </div>
+
                 <div class="help-layout">
                     <section class="help-card" aria-labelledby="help-params-title">
                         <h2 id="help-params-title">Serveur météo → Autre serveur (WSLink)</h2>
                         <p class="help-lead">
-                            Valeurs exactes à renseigner dans l'écran <strong>Autre serveur</strong> de l'application <strong>WSLink</strong> :
+                            <strong>Attention :</strong> dans le champ <strong>URL</strong> de WSLink, ne saisissez <strong>ni <code>http://</code>, ni <code>https://</code>, ni <code>/api/meteo.php</code></strong> — uniquement <strong><code>IP_LOCALE:6585</code></strong> ! La station Bresser envoie en HTTPS (SSL) et ajoute elle-même le chemin automatiquement.
                         </p>
 
                         <div class="config-list">
-                            <!-- Champ 1 : URL -->
+                            <!-- Champ 1 : URL (HTTPS port 6585 recommandé pour Bresser WSLink) -->
                             <div class="config-row config-row-full config-row-highlight">
                                 <div class="config-meta">
-                                    <span class="config-label">URL</span>
-                                    <span class="config-hint">Utilisez l'adresse IP locale ou le nom de domaine de votre serveur</span>
+                                    <span class="config-label">URL (Port HTTPS Bresser 6585 — Recommandé)</span>
+                                    <span class="config-hint">Sans http://, sans https:// et sans /api/meteo.php (utilisez l'IP locale du serveur)</span>
                                 </div>
                                 <div class="config-value-group">
-                                    <code class="config-code" id="cfg-full-url"><?= $fullEndpointUrlSafe ?></code>
-                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-full-url">Copier</button>
+                                    <code class="config-code" id="cfg-wslink-https"><?= $wslinkHttpsTargetSafe ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-wslink-https">Copier</button>
                                 </div>
                             </div>
 
@@ -415,7 +418,7 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
                             <div class="config-row config-row-highlight">
                                 <div class="config-meta">
                                     <span class="config-label">Touche de station</span>
-                                    <span class="config-hint">Clé secrète (Station Key) configurée dans src/config.php</span>
+                                    <span class="config-hint">Clé secrète configurée dans src/config.php</span>
                                 </div>
                                 <div class="config-value-group">
                                     <code class="config-code" id="cfg-secret-key"><?= $secretKeyVal ?></code>
@@ -445,35 +448,34 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
                                 </div>
                             </div>
 
-                            <!-- Alternative URL courte (sans chemin) -->
+                            <!-- Alternative URL HTTP port 6584 (anciens firmwares non-SSL) -->
                             <div class="config-row config-row-full">
                                 <div class="config-meta">
-                                    <span class="config-label">URL courte alternative (si WSLink refuse le chemin /api/meteo.php)</span>
-                                    <span class="config-hint">Le serveur accepte aussi l'URL racine et redirige automatiquement les chemins Bresser</span>
+                                    <span class="config-label">URL alternative en HTTP non chiffré (uniquement si ancien firmware sans SSL)</span>
+                                    <span class="config-hint">Toujours sans http:// ni chemin</span>
                                 </div>
                                 <div class="config-value-group">
-                                    <code class="config-code" id="cfg-base-url"><?= htmlspecialchars($scheme . '://' . $rawHttpHost, ENT_QUOTES, 'UTF-8') ?></code>
-                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-base-url">Copier</button>
+                                    <code class="config-code" id="cfg-wslink-http"><?= $wslinkHttpTargetSafe ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-wslink-http">Copier</button>
                                 </div>
                             </div>
                         </div>
                     </section>
 
                     <aside class="help-card" aria-labelledby="help-guide-title">
-                        <h2 id="help-guide-title">Étapes sur l'écran « Autre serveur »</h2>
-                        <p class="help-lead">Procédure exacte dans l'application mobile WSLink :</p>
+                        <h2 id="help-guide-title">Pourquoi le port 6585 sans <code>http://</code> ?</h2>
+                        <p class="help-lead">Deux particularités des stations Bresser sous WSLink :</p>
 
                         <ol class="help-steps">
-                            <li>Dans <strong>Serveur météo → Autre serveur</strong>, collez l'adresse dans le champ <strong>URL</strong> (vérifiez qu'elle contient bien l'IP locale du serveur, ex. <code>http://192.168.1.x:6584/api/meteo.php</code>, et non <code>localhost</code>).</li>
-                            <li>Dans <strong>ID de la station</strong>, saisissez <code><?= $stationIdVal ?></code>.</li>
-                            <li>Dans <strong>Touche de station</strong>, saisissez <code><?= $secretKeyVal ?></code>.</li>
-                            <li>Laissez <strong>Intervalle de téléchargement</strong> sur <code>1 minute</code>.</li>
-                            <li>Activez l'interrupteur <strong>Télécharger</strong> (curseur à droite), puis appuyez sur le bouton noir <strong>Économiser</strong> en bas de l'écran pour enregistrer.</li>
+                            <li><strong>Format strict <code>IP:PORT</code> :</strong> dans le champ <strong>URL</strong> de l'écran <em>Autre serveur</em>, la station attend uniquement l'adresse IP locale de votre serveur Docker suivie de <code>:6585</code> (ex. <code>192.168.1.50:6585</code>). Si vous mettez <code>http://</code> ou <code>/api/meteo.php</code>, la station n'arrive pas à résoudre l'adresse.</li>
+                            <li><strong>SSL / HTTPS obligatoire :</strong> la puce Wi-Fi Bresser envoie ses relevés en <strong>HTTPS</strong> avec d'anciens chiffrements RSA (souvent rejetés par Traefik, Cloudflare ou un port HTTP simple). Le port <strong>6585</strong> du conteneur embarque un certificat auto-signé compatible avec la puce Bresser.</li>
+                            <li>Saisissez <strong>ID de la station</strong> = <code><?= $stationIdVal ?></code> et <strong>Touche de station</strong> = <code><?= $secretKeyVal ?></code>, activez <strong>Télécharger</strong> puis appuyez sur <strong>Économiser</strong>.</li>
+                            <li>Patientez 1 minute : l'encadré <strong>Diagnostic de réception</strong> en haut de cet onglet s'allumera en vert dès le premier paquet reçu.</li>
                         </ol>
 
                         <div class="curl-block">
                             <div class="curl-block-head">
-                                <span>Tester la réception depuis un terminal</span>
+                                <span>Tester le port HTTPS 6585 depuis un terminal</span>
                                 <button type="button" class="btn btn-copy" data-copy-target="cfg-curl">Copier</button>
                             </div>
                             <pre class="curl-pre" id="cfg-curl"><?= $curlCommandSafe ?></pre>
@@ -1091,6 +1093,7 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
                     state.selectedDate === state.todayDate ? historyRows : []
                 );
                 afficherResumeJourSelectionne(state.selectedDate, data.selected_summary, historyRows.length);
+                afficherDiagnostic(data.last_diagnostic || null);
                 mettreAJourGraphiques(historyRows);
                 mettreAJourFraicheur();
                 actualiserBoutonsDate();
@@ -1110,6 +1113,33 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
         const tabAide = document.getElementById('tab-aide');
         const panelDashboard = document.getElementById('panel-dashboard');
         const panelAide = document.getElementById('panel-aide');
+        const diagBanner = document.getElementById('diag-banner');
+        const diagText = document.getElementById('diag-text');
+
+        /**
+         * Affiche dans l'onglet Aide le détail de la dernière requête reçue par le serveur (acceptée ou rejetée).
+         */
+        function afficherDiagnostic(diag) {
+            if (!diagBanner || !diagText) return;
+            if (!diag || !diag.timestamp) {
+                diagBanner.className = 'diag-banner';
+                diagText.textContent =
+                    "Aucune requête de la station n'a encore atteint ce serveur. Vérifiez que le conteneur a bien été relancé avec ./run.sh (port HTTPS 6585 ouvert) et que le champ URL dans WSLink contient uniquement IP_LOCALE:6585 sans http://.";
+                return;
+            }
+
+            const code = Number(diag.http_code) || 0;
+            const timeInfo = `${diag.date || ''} à ${diag.time || ''}`.trim();
+            const protoInfo = `${diag.scheme || 'HTTP'} ${diag.method || 'GET'} ${diag.uri_path || ''} (${diag.protocol || 'Inconnu'})`;
+
+            if (code === 200) {
+                diagBanner.className = 'diag-banner is-ok';
+                diagText.textContent = `Dernier contact réussi le ${timeInfo} via ${protoInfo} — HTTP 200 (${diag.status || 'OK'}).`;
+            } else {
+                diagBanner.className = 'diag-banner is-err';
+                diagText.textContent = `Requête reçue le ${timeInfo} via ${protoInfo} mais rejetée (HTTP ${code}) — ${diag.status || 'Erreur'}.`;
+            }
+        }
 
         function activerOnglet(nomOnglet) {
             const isAide = nomOnglet === 'aide';
@@ -1137,27 +1167,27 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
         tabAide.addEventListener('click', () => activerOnglet('aide'));
 
         /**
-         * Affine les champs URL de l'onglet Aide à partir de l'adresse réelle ouverte dans le navigateur.
+         * Affine les champs URL de l'onglet Aide (format HÔTE:6585 / HÔTE:6584 sans http://) à partir de l'hôte courant.
          */
         function initialiserInfosUrlAide() {
             try {
-                const endpointUrl = new URL('api/meteo.php', window.location.href);
-                const fullUrl = endpointUrl.origin + endpointUrl.pathname;
-                const baseUrl = endpointUrl.origin;
+                const host = window.location.hostname || 'localhost';
+                const httpsTarget = `${host}:<?= (int) HTTPS_PORT_DEFAULT ?>`;
+                const httpTarget = `${host}:<?= (int) HTTP_PORT_DEFAULT ?>`;
 
                 const stationId = (document.getElementById('cfg-station-id')?.textContent || '').trim();
                 const secretKey = (document.getElementById('cfg-secret-key')?.textContent || '').trim();
 
-                const fullEl = document.getElementById('cfg-full-url');
-                const baseEl = document.getElementById('cfg-base-url');
+                const httpsEl = document.getElementById('cfg-wslink-https');
+                const httpEl = document.getElementById('cfg-wslink-http');
                 const curlEl = document.getElementById('cfg-curl');
 
-                if (fullEl) fullEl.textContent = fullUrl;
-                if (baseEl) baseEl.textContent = baseUrl;
+                if (httpsEl) httpsEl.textContent = httpsTarget;
+                if (httpEl) httpEl.textContent = httpTarget;
 
                 if (curlEl) {
-                    const sampleQuery = `?ID=${encodeURIComponent(stationId)}&PASSWORD=${encodeURIComponent(secretKey)}&dateutc=now&tempf=68.9&humidity=58&dewptf=53.6&baromin=29.98&windspeedmph=7.5&windgustmph=14.2&winddir=245&rainin=0.00&dailyrainin=0.12&action=updateraw`;
-                    curlEl.textContent = `curl -i "${fullUrl}${sampleQuery}"`;
+                    const sampleQuery = `?wsid=${encodeURIComponent(stationId)}&wspw=${encodeURIComponent(secretKey)}&t1cn=1&t1tem=10.5&t1hum=90&rbar=1012.9&t1dew=9.0&t1ws=2.5&t1wgust=4.2&t1wdir=220&t1rainra=0.0&t1raindy=0.0`;
+                    curlEl.textContent = `curl -ki "https://${httpsTarget}/data/upload.php${sampleQuery}"`;
                 }
             } catch (_) {
                 // Conserver les valeurs pré-remplies côté PHP en cas d'erreur

@@ -228,6 +228,18 @@ if (is_dir(HISTORY_DIR)) {
     }
 }
 
+// 5. Lecture du dernier diagnostic de réception (si disponible)
+$lastDiagnostic = null;
+if (defined('DIAGNOSTIC_FILE') && is_file(DIAGNOSTIC_FILE)) {
+    $rawDiag = @file_get_contents(DIAGNOSTIC_FILE);
+    if (is_string($rawDiag) && $rawDiag !== '') {
+        $decodedDiag = json_decode($rawDiag, true);
+        if (is_array($decodedDiag)) {
+            $lastDiagnostic = $decodedDiag;
+        }
+    }
+}
+
 echo json_encode([
     'ok'                  => true,
     'station_name'        => STATION_NAME,
@@ -240,5 +252,6 @@ echo json_encode([
     'current'             => $current,
     'daily_summary'       => $todaySummary,
     'selected_summary'    => $selectedSummary,
+    'last_diagnostic'     => $lastDiagnostic,
     'history'             => $history,
 ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

@@ -1,10 +1,36 @@
 FROM php:8.3-apache
 
-# Activation des modules Apache utiles (rewrite et headers)
-RUN a2enmod rewrite headers
+# S'assurer qu'openssl est présent pour générer le certificat auto-signé destiné à la station Bresser
+RUN command -v openssl >/dev/null 2>&1 || (apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*)
+
+# Activation des modules Apache requis (rewrite, headers et ssl pour les stations Bresser WSLink HTTPS)
+RUN a2enmod rewrite headers ssl
 
 # Autoriser la prise en compte des fichiers .htaccess (notamment src/data/.htaccess)
 RUN sed -ri 's/AllowOverride None/AllowOverride All/g' /etc/apache2/apache2.conf
+
+# Génération d'un certificat RSA 2048 auto-signé (les stations Bresser WSLink exigent SSL/TLS mais ne vérifient pas la CA)
+RUN mkdir -p /etc/apache2/ssl \
+    && openssl req -x509 -nodes -newkey rsa:2048 -days 3650 \
+        -keyout /etc/apache2/ssl/meteo.key \
+        -out /etc/apache2/ssl/meteo.crt \
+        -subj "/CN=meteo-bresser" \
+    && chmod 600 /etc/apache2/ssl/meteo.key
+
+# VirtualHost HTTPS (:443 -> exposé sur le port hôte 6585) incluant les suites RSA AES-CBC (@SECLEVEL=1)
+# indispensables aux puces Wi-Fi Bresser (ex: Bresser 7-en-1 / 7003700) qui échouent sinon au handshake TLS.
+RUN cat > /etc/apache2/sites-available/meteo-ssl.conf <<'EOF'
+<VirtualHost *:443>
+    DocumentRoot /var/www/html
+    SSLEngine on
+    SSLCertificateFile /etc/apache2/ssl/meteo.crt
+    SSLCertificateKeyFile /etc/apache2/ssl/meteo.key
+    SSLProtocol all -SSLv3
+    SSLCipherSuite ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:AES256-SHA256:AES128-SHA256:AES256-SHA:AES128-SHA:@SECLEVEL=1
+    SSLHonorCipherOrder on
+</VirtualHost>
+EOF
+RUN a2ensite meteo-ssl
 
 # Router automatiquement les chemins standards ajoutés par les firmwares Bresser / WSLink ("Autre serveur")
 RUN printf 'AliasMatch "(^|/)(weatherstation/updateweatherstation|data/upload)\\.php$" "/var/www/html/api/meteo.php"\n' \
@@ -23,4 +49,4 @@ RUN mkdir -p /var/www/html/data/history \
     && chown -R www-data:www-data /var/www/html/data \
     && chmod -R 775 /var/www/html/data
 
-EXPOSE 80
+EXPOSE 80 443
