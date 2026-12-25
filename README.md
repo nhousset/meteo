@@ -37,6 +37,7 @@ meteo/
     ├── api/
     │   ├── meteo.php        # Endpoint d'ingestion WSLink / Wunderground (GET) & Ecowitt (POST)
     │   ├── data.php         # Endpoint JSON alimentant les jauges, bilans et graphiques depuis SQLite
+    │   ├── live.php         # Endpoint JSON local pour applications tierces (CORS, ?fields=..., ?flat=1)
     │   └── backup.php       # Endpoint de sauvegarde (Download VACUUM INTO) et restauration (Upload)
     ├── assets/
     │   └── style.css        # Feuille de style mode sombre (mobile-first)
@@ -133,7 +134,44 @@ curl -i "http://localhost:6584/data/meteo.sqlite"
 
 ---
 
-## 4. Workflow Git (remote)
+## 4. Exposer les données vers une autre application locale (`/api/live.php`)
+
+L'endpoint **`GET http://IP_DU_SERVEUR:6584/api/live.php`** (ou **`/api/live`**) permet d'intégrer facilement vos mesures météo dans n'importe quelle application locale (webapp personnelle, Home Assistant, Jeedom, Domoticz, Node-RED, script Python / JS, ESP32…). Les en-têtes **CORS (`Access-Control-Allow-Origin: *`)** sont activés par défaut.
+
+### Paramètres `GET` disponibles
+
+| URL / Paramètre | Description |
+| :--- | :--- |
+| `/api/live.php` *(ou `/api/live`)* | Réponse JSON complète : état `station` (`online`, `age_seconds`, `updated_iso`), `values` (tous les capteurs), `daily` (min/max/cumul du jour) et `units`. |
+| `?fields=temperature,humidity,pressure` | Ne retourne dans `values` que les champs demandés *(alias courts supportés : `temp`, `hum`, `pres`, `dew`, `feels`, `wind`, `gust`, `dir`, `cardinal`, `rain`, `rate`, `in_temp`, `in_hum`, `uv`, `solar`)*. |
+| `?flat=1` | Retourne un objet JSON **plat à un seul niveau** (`{"ok":true,"online":true,"temperature":20.5,"humidity":58,...}`), combinable avec `?fields=...`. |
+| `?history=60` | Ajoute le tableau `history` contenant les `N` derniers relevés chronologiques (`1` à `1440`). |
+| `?pretty=1` | Indente le JSON pour un affichage lisible. |
+
+### Exemples d'utilisation
+
+```bash
+# 1. Récupérer toutes les mesures actuelles et les min/max du jour
+curl -s "http://localhost:6584/api/live.php?pretty=1"
+
+# 2. Récupérer uniquement température, humidité et pression au format plat
+curl -s "http://localhost:6584/api/live.php?flat=1&fields=temperature,humidity,pressure"
+# -> {"ok":true,"online":true,"age_seconds":12,"updated_at":1798202793,"updated_iso":"...","temperature":20.5,"humidity":58,"pressure":1015.2}
+```
+
+Exemple d'appel JavaScript (`fetch`) depuis une autre application web locale :
+
+```js
+const res = await fetch('http://192.168.1.50:6584/api/live.php');
+const meteo = await res.json();
+console.log(meteo.values.temperature, meteo.values.humidity, meteo.station.online);
+```
+
+> **Optionnel (sécurisation par jeton) :** Si vous souhaitez restreindre la lecture, renseignez `API_READ_TOKEN` dans `src/config.php` (ou la variable d'environnement `METEO_API_READ_TOKEN`), puis passez `?token=VOTRE_JETON` ou l'en-tête `X-API-Key: VOTRE_JETON`.
+
+---
+
+## 5. Workflow Git (remote)
 
 La base de données générée à l'exécution (`src/data/meteo.sqlite*`, `src/data/*.bak`) est ignorée par `.gitignore` afin de ne jamais être écrasée lors d'un `git pull`.
 
@@ -150,7 +188,7 @@ cd meteo
 ```bash
 git status
 git add .
-git commit -m "Migration du stockage vers SQLite 3 avec sauvegarde/restauration web"
+git commit -m "Ajout de l'endpoint API JSON local /api/live.php"
 git push origin main
 ```
 

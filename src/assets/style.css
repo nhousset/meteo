@@ -874,6 +874,21 @@ body {
     word-break: break-all;
 }
 
+.api-local-card {
+    margin-top: 1.1rem;
+}
+
+.api-preview-pre {
+    margin: 0;
+    max-height: 260px;
+    overflow: auto;
+    font-family: var(--font-mono);
+    font-size: 0.77rem;
+    line-height: 1.45;
+    color: #b7ebff;
+    white-space: pre;
+}
+
 .app-footer {
     margin-top: 2rem;
     padding-top: 1rem;

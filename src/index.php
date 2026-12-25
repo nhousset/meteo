@@ -36,6 +36,11 @@ $curlSampleUrl = 'https://' . $wslinkHttpsTarget . '/data/upload.php'
     . '&wspw=' . rawurlencode((string) SECRET_KEY)
     . '&t1cn=1&t1tem=10.5&t1hum=90&rbar=1012.9&t1dew=9.0&t1ws=2.5&t1wgust=4.2&t1wdir=150&t1rainra=0.0&t1raindy=0.0&intem=16.9&inhum=62&t1solrad=12.2&t1uvi=0.0';
 $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUOTES, 'UTF-8');
+
+$localApiUrl = 'http://' . $wslinkHttpTarget . '/api/live.php';
+$localApiUrlSafe = htmlspecialchars($localApiUrl, ENT_QUOTES, 'UTF-8');
+$localApiFieldsUrlSafe = htmlspecialchars($localApiUrl . '?fields=temperature,humidity,pressure', ENT_QUOTES, 'UTF-8');
+$localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -612,6 +617,62 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
                         </div>
                     </aside>
                 </div>
+
+                <!-- Exposition API JSON pour applications tierces locales -->
+                <section class="help-card api-local-card" aria-labelledby="api-local-title">
+                    <div class="backup-card-head">
+                        <h2 id="api-local-title">API JSON locale (intégration dans une autre application)</h2>
+                        <button type="button" class="btn" id="btn-test-live-api">
+                            Tester l'endpoint en direct
+                        </button>
+                    </div>
+                    <p class="help-lead">
+                        Expose en temps réel la température, l'humidité, la pression, le vent, la pluie, l'intérieur et les extrêmes du jour (CORS activé pour <code>fetch()</code>, Home Assistant, Jeedom, Node-RED, scripts Python/JS…).
+                    </p>
+
+                    <div class="config-list">
+                        <div class="config-row config-row-full config-row-highlight">
+                            <div>
+                                <div class="config-label">Endpoint complet (JSON structuré : valeurs actuelles, min/max du jour, unités, état en ligne)</div>
+                                <div class="config-hint">Alias court également disponible sur <code>/api/live</code></div>
+                            </div>
+                            <div class="config-value-group">
+                                <code class="config-code" id="cfg-api-live"><?= $localApiUrlSafe ?></code>
+                                <button type="button" class="btn btn-copy" data-copy-target="cfg-api-live">Copier</button>
+                            </div>
+                        </div>
+
+                        <div class="config-row">
+                            <div>
+                                <div class="config-label">Sélectionner uniquement certains capteurs (<code>?fields=...</code>)</div>
+                                <div class="config-hint">Ex. <code>temperature,humidity,pressure,wind_speed,rain_daily,indoor_temperature</code></div>
+                            </div>
+                            <div class="config-value-group">
+                                <code class="config-code" id="cfg-api-fields"><?= $localApiFieldsUrlSafe ?></code>
+                                <button type="button" class="btn btn-copy" data-copy-target="cfg-api-fields">Copier</button>
+                            </div>
+                        </div>
+
+                        <div class="config-row">
+                            <div>
+                                <div class="config-label">Format plat à un seul niveau (<code>?flat=1</code>)</div>
+                                <div class="config-hint">Idéal pour les parseurs domotiques simples (<code>{"temperature": 20.5, "humidity": 58, ...}</code>)</div>
+                            </div>
+                            <div class="config-value-group">
+                                <code class="config-code" id="cfg-api-flat"><?= $localApiFlatUrlSafe ?></code>
+                                <button type="button" class="btn btn-copy" data-copy-target="cfg-api-flat">Copier</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="curl-block" id="live-api-preview-wrap" hidden>
+                        <div class="curl-block-head">
+                            <span>Aperçu de la réponse JSON actuelle (<code>/api/live.php?pretty=1</code>)</span>
+                            <button type="button" class="btn btn-copy" data-copy-target="live-api-preview">Copier JSON</button>
+                        </div>
+                        <pre class="api-preview-pre" id="live-api-preview"></pre>
+                    </div>
+                </section>
             </div>
         </main>
 
@@ -2034,18 +2095,46 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
                 const host = window.location.hostname || 'localhost';
                 const httpsTarget = `${host}:<?= (int) HTTPS_PORT_DEFAULT ?>`;
                 const httpTarget = `${host}:<?= (int) HTTP_PORT_DEFAULT ?>`;
+                const baseOrigin = window.location.origin || `http://${httpTarget}`;
+                const liveApiBase = `${baseOrigin}/api/live.php`;
                 const stationId = (document.getElementById('cfg-station-id')?.textContent || '').trim();
                 const secretKey = (document.getElementById('cfg-secret-key')?.textContent || '').trim();
 
                 const httpsEl = document.getElementById('cfg-wslink-https');
                 const httpEl = document.getElementById('cfg-wslink-http');
                 const curlEl = document.getElementById('cfg-curl');
+                const apiLiveEl = document.getElementById('cfg-api-live');
+                const apiFieldsEl = document.getElementById('cfg-api-fields');
+                const apiFlatEl = document.getElementById('cfg-api-flat');
 
                 if (httpsEl) httpsEl.textContent = httpsTarget;
                 if (httpEl) httpEl.textContent = httpTarget;
+                if (apiLiveEl) apiLiveEl.textContent = liveApiBase;
+                if (apiFieldsEl) apiFieldsEl.textContent = `${liveApiBase}?fields=temperature,humidity,pressure`;
+                if (apiFlatEl) apiFlatEl.textContent = `${liveApiBase}?flat=1`;
                 if (curlEl) {
                     const sampleQuery = `?wsid=${encodeURIComponent(stationId)}&wspw=${encodeURIComponent(secretKey)}&t1cn=1&t1tem=10.5&t1hum=90&rbar=1012.9&t1dew=9.0&t1ws=2.5&t1wgust=4.2&t1wdir=150&t1rainra=0.0&t1raindy=0.0&intem=16.9&inhum=62&t1solrad=12.2&t1uvi=0.0`;
                     curlEl.textContent = `curl -ki "https://${httpsTarget}/data/upload.php${sampleQuery}"`;
+                }
+
+                const btnTestLive = document.getElementById('btn-test-live-api');
+                const previewWrap = document.getElementById('live-api-preview-wrap');
+                const previewPre = document.getElementById('live-api-preview');
+                if (btnTestLive && previewWrap && previewPre) {
+                    btnTestLive.addEventListener('click', async () => {
+                        btnTestLive.disabled = true;
+                        try {
+                            const res = await fetch(`api/live.php?pretty=1&_=${Date.now()}`, { cache: 'no-store' });
+                            const txt = await res.text();
+                            previewPre.textContent = txt;
+                            previewWrap.hidden = false;
+                        } catch (err) {
+                            previewPre.textContent = 'Erreur de requête : ' + (err.message || err);
+                            previewWrap.hidden = false;
+                        } finally {
+                            btnTestLive.disabled = false;
+                        }
+                    });
                 }
             } catch (_) {}
         }

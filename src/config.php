@@ -12,6 +12,10 @@ define('STATION_ID', getenv('METEO_STATION_ID') !== false && getenv('METEO_STATI
 // Clé secrète partagée avec l'application WSLink (champ "Touche de station") et la restauration de sauvegarde.
 define('SECRET_KEY', getenv('METEO_SECRET_KEY') !== false && getenv('METEO_SECRET_KEY') !== '' ? getenv('METEO_SECRET_KEY') : '1');
 
+// Jeton optionnel de lecture pour l'endpoint API externe (/api/live.php).
+// Laisser vide ('') pour un accès direct sans authentification depuis vos applications locales (Home Assistant, Jeedom, scripts...).
+define('API_READ_TOKEN', getenv('METEO_API_READ_TOKEN') !== false ? getenv('METEO_API_READ_TOKEN') : '');
+
 // Nom affiché sur le tableau de bord
 const STATION_NAME = 'Station Météo Bresser';
 

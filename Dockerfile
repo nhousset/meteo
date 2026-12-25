@@ -34,8 +34,8 @@ RUN cat > /etc/apache2/sites-available/meteo-ssl.conf <<'EOF'
 EOF
 RUN a2ensite meteo-ssl
 
-# Router automatiquement les chemins standards ajoutés par les firmwares Bresser / WSLink ("Autre serveur")
-RUN printf 'AliasMatch "(^|/)(weatherstation/updateweatherstation|data/upload)\\.php$" "/var/www/html/api/meteo.php"\n' \
+# Router automatiquement les chemins standards Bresser / WSLink et l'alias propre /api/live pour les applications locales
+RUN printf 'AliasMatch "(^|/)(weatherstation/updateweatherstation|data/upload)\\.php$" "/var/www/html/api/meteo.php"\nAliasMatch "^/api/live/?$" "/var/www/html/api/live.php"\n' \
     > /etc/apache2/conf-available/wslink-compat.conf \
     && a2enconf wslink-compat
 
