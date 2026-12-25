@@ -46,17 +46,18 @@ meteo/
 
 ### A. Configurer le serveur (`src/config.php`)
 
-Ouvrez `src/config.php` et définissez une clé secrète robuste dans `SECRET_KEY` (ainsi que le nom de votre station si souhaité) :
+Ouvrez `src/config.php` pour vérifier ou personnaliser l'identifiant `STATION_ID` et la clé `SECRET_KEY` (configurés par défaut à `1` et `1`) :
 
 ```php
-define('SECRET_KEY', getenv('METEO_SECRET_KEY') ?: 'VOTRE_CLE_SECRETE_ICI');
+define('STATION_ID', getenv('METEO_STATION_ID') !== false && getenv('METEO_STATION_ID') !== '' ? getenv('METEO_STATION_ID') : '1');
+define('SECRET_KEY', getenv('METEO_SECRET_KEY') !== false && getenv('METEO_SECRET_KEY') !== '' ? getenv('METEO_SECRET_KEY') : '1');
 
 const STATION_NAME = 'Station Météo Bresser';
 const TIMEZONE = 'Europe/Paris';
 const RETENTION_DAYS = 365; // Nombre de jours d'historique conservés
 ```
 
-> **Astuce :** Vous pouvez modifier `SECRET_KEY` directement dans `src/config.php` avant de lancer `./run.sh`, ou définir la variable d'environnement `METEO_SECRET_KEY` sur le conteneur Docker.
+> **Astuce :** Vous pouvez modifier `STATION_ID` et `SECRET_KEY` directement dans `src/config.php` avant de lancer `./run.sh`, ou définir les variables d'environnement `METEO_STATION_ID` et `METEO_SECRET_KEY` sur le conteneur Docker.
 
 ### B. Configurer l'application mobile **WSLink** (station Bresser)
 
@@ -69,8 +70,8 @@ Dans l'application **WSLink** connectée à votre station météo Bresser, ouvre
 | **Serveur / IP / Hôte** | Adresse IP locale ou nom de domaine de votre serveur (ex. `192.168.1.50`) |
 | **Port** | `6584` |
 | **Chemin (Path / URL)** | `/api/meteo.php` |
-| **ID de station (Station ID)** | Identifiant libre (ex. `BRESSER01`) |
-| **Clé / Mot de passe (`Station Key` / `Password`)** | Exactement la valeur de `SECRET_KEY` définie dans `src/config.php` |
+| **ID de station (Station ID)** | `1` (correspond à `STATION_ID` dans `src/config.php`) |
+| **Clé / Mot de passe (`Station Key` / `Password`)** | `1` (correspond à `SECRET_KEY` dans `src/config.php`) |
 | **Intervalle d'envoi** | `60` secondes (ou l'intervalle par défaut de la station) |
 
 > **Important :** Certaines versions de WSLink n'ajoutent pas automatiquement le `/` initial ou exigent le chemin exact `/api/meteo.php` (sans `?` à la fin, l'application ajoutant elle-même `?ID=...&PASSWORD=...&tempf=...`).
@@ -98,10 +99,10 @@ Le tableau de bord est immédiatement accessible sur : **`http://IP_DU_SERVEUR:6
 
 ### Tester l'ingestion avec `curl`
 
-Remplacez `CHANGEZ_MOI_CLE_SECRETE` par la valeur de votre `SECRET_KEY` :
+Avec la configuration `ID=1` et `PASSWORD=1` :
 
 ```bash
-curl -i "http://localhost:6584/api/meteo.php?ID=BRESSER01&PASSWORD=CHANGEZ_MOI_CLE_SECRETE&dateutc=now&tempf=68.9&humidity=58&dewptf=53.6&baromin=29.98&windspeedmph=7.5&windgustmph=14.2&winddir=245&rainin=0.00&dailyrainin=0.12&action=updateraw"
+curl -i "http://localhost:6584/api/meteo.php?ID=1&PASSWORD=1&dateutc=now&tempf=68.9&humidity=58&dewptf=53.6&baromin=29.98&windspeedmph=7.5&windgustmph=14.2&winddir=245&rainin=0.00&dailyrainin=0.12&action=updateraw"
 ```
 
 Réponse attendue (obligatoire pour WSLink) :

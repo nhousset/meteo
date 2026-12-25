@@ -37,7 +37,22 @@ foreach (['PASSWORD', 'token', 'password', 'PASSKEY', 'passkey'] as $authKey) {
     }
 }
 
-// Validation en temps constant contre les attaques temporelles
+// Validation de l'identifiant de station (ID Wunderground) s'il est présent dans la requête
+if (
+    defined('STATION_ID')
+    && (string) STATION_ID !== ''
+    && isset($payload['ID'])
+    && is_scalar($payload['ID'])
+    && (string) $payload['ID'] !== ''
+    && !hash_equals((string) STATION_ID, (string) $payload['ID'])
+) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Accès refusé';
+    exit;
+}
+
+// Validation en temps constant de la clé secrète contre les attaques temporelles
 if ($providedToken === '' || !hash_equals((string) SECRET_KEY, $providedToken)) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=UTF-8');

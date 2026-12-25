@@ -6,9 +6,12 @@ declare(strict_types=1);
  * Configuration globale du serveur météo Bresser (WSLink).
  */
 
+// Identifiant de la station configuré dans WSLink (champ "Station ID" / ID Wunderground).
+define('STATION_ID', getenv('METEO_STATION_ID') !== false && getenv('METEO_STATION_ID') !== '' ? getenv('METEO_STATION_ID') : '1');
+
 // Clé secrète partagée avec l'application WSLink (champ "Mot de passe" / PASSWORD Wunderground).
 // Peut également être surchargée via la variable d'environnement METEO_SECRET_KEY.
-define('SECRET_KEY', getenv('METEO_SECRET_KEY') ?: 'CHANGEZ_MOI_CLE_SECRETE');
+define('SECRET_KEY', getenv('METEO_SECRET_KEY') !== false && getenv('METEO_SECRET_KEY') !== '' ? getenv('METEO_SECRET_KEY') : '1');
 
 // Nom affiché sur le tableau de bord
 const STATION_NAME = 'Station Météo Bresser';
