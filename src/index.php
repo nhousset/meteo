@@ -117,6 +117,16 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                         <span>Évolution</span>
                     </button>
 
+                    <button type="button" class="nav-tab" id="tab-tableaux" role="tab" aria-selected="false" data-tab="tableaux">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="3" width="18" height="18" rx="2"/>
+                            <line x1="3" y1="9" x2="21" y2="9"/>
+                            <line x1="3" y1="15" x2="21" y2="15"/>
+                            <line x1="9" y1="3" x2="9" y2="21"/>
+                        </svg>
+                        <span>Tableaux</span>
+                    </button>
+
                     <button type="button" class="nav-tab" id="tab-sauvegarde" role="tab" aria-selected="false" data-tab="sauvegarde">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <ellipse cx="12" cy="5" rx="9" ry="3"/>
@@ -388,7 +398,299 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             </div>
 
             <!-- ==============================================================
-                 ONGLET 5 : SAUVEGARDE & RESTAURATION SQLITE (DOWNLOAD / UPLOAD)
+                 ONGLET 5 : TABLEAUX & RÉSUMÉ CLIMATOLOGIQUE (PAR HEURE / PAR JOURNÉE / DJU)
+                 ============================================================== -->
+            <div class="tab-view" id="view-tableaux" role="tabpanel" aria-labelledby="tab-tableaux" hidden>
+                <!-- Barre de navigation bleue (choix Par heure & Résumé / Par journée + navigation temporelle) -->
+                <div class="tableaux-toolbar">
+                    <div class="segmented-group" role="group" aria-label="Mode d'affichage des tableaux">
+                        <button type="button" class="seg-btn is-active" data-tab-mode="day">Par heure &amp; Résumé</button>
+                        <button type="button" class="seg-btn" data-tab-mode="month">Par journée (Mois)</button>
+                    </div>
+
+                    <!-- Contrôles pour la vue Journée (Par heure & Résumé) -->
+                    <div class="tableaux-nav-controls" id="tab-day-controls">
+                        <button type="button" class="btn btn-ic-nav" id="btn-tab-prev-day" title="Jour précédent">‹ Jour préc.</button>
+                        <input
+                            type="date"
+                            class="date-input"
+                            id="tab-date-picker"
+                            value="<?= htmlspecialchars($todayDate, ENT_QUOTES, 'UTF-8') ?>"
+                            max="<?= htmlspecialchars($todayDate, ENT_QUOTES, 'UTF-8') ?>"
+                            aria-label="Date du tableau horaire"
+                        >
+                        <button type="button" class="btn btn-ic-nav" id="btn-tab-next-day" title="Jour suivant">Jour suiv. ›</button>
+                        <button type="button" class="btn" id="btn-tab-today">Aujourd'hui</button>
+
+                        <div class="segmented-group" role="group" aria-label="Pas horaire">
+                            <button type="button" class="seg-btn is-active" data-tab-step="30">30 min</button>
+                            <button type="button" class="seg-btn" data-tab-step="60">1 h</button>
+                            <button type="button" class="seg-btn" data-tab-step="raw">Brut</button>
+                        </div>
+                    </div>
+
+                    <!-- Contrôles pour la vue Mensuelle (Par journée) -->
+                    <div class="tableaux-nav-controls" id="tab-month-controls" hidden>
+                        <button type="button" class="btn btn-ic-nav" id="btn-tab-prev-month">« MOIS PRÉC.</button>
+                        <select class="ic-month-select" id="tab-month-select" aria-label="Mois à afficher"></select>
+                        <button type="button" class="btn btn-ic-nav" id="btn-tab-next-month">MOIS SUIV. »</button>
+                    </div>
+                </div>
+
+                <!-- SOUS-VUE A : PAR HEURE & RÉSUMÉ CLIMATOLOGIQUE DE LA JOURNÉE -->
+                <div class="tableaux-subview" id="subview-tab-day">
+                    <!-- Bloc supérieur : Fiche Résumé (Tn/Tx/Records/Rafale/Pluie 1h/Pluie jour/DJU) + Graphique Barres Flottantes -->
+                    <div class="clim-summary-grid">
+                        <!-- Colonne gauche : Fiche climatologique empilée -->
+                        <div class="clim-stack" aria-label="Résumé climatologique de la journée">
+                            <!-- 1. Température maximale -->
+                            <div class="clim-band clim-band-tx">
+                                <div class="clim-band-left">
+                                    <span class="clim-band-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0Z" stroke="#ff6b6b" stroke-width="2"/>
+                                            <circle cx="11.5" cy="17.5" r="2.5" fill="#ef4444"/>
+                                            <line x1="11.5" y1="7" x2="11.5" y2="16" stroke="#ef4444" stroke-width="2.2" stroke-linecap="round"/>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <div class="clim-band-title">Température maximale</div>
+                                        <div class="clim-band-sub" id="clim-date-subtitle">0h à 24h locales</div>
+                                    </div>
+                                </div>
+                                <div class="clim-band-right">
+                                    <div class="clim-band-val" id="clim-tx-val">—</div>
+                                    <span class="clim-time-chip" id="clim-tx-time" hidden>—</span>
+                                </div>
+                            </div>
+
+                            <!-- Records mensuels des Tx -->
+                            <div class="clim-records-row clim-records-tx">
+                                <span class="clim-records-label" id="clim-rec-tx-title">Records en ce mois</span>
+                                <div class="clim-records-pair">
+                                    <div class="clim-rec-col">
+                                        <span class="clim-rec-head">record max.</span>
+                                        <span class="clim-rec-val" id="clim-rec-tx-max">—</span>
+                                        <span class="clim-rec-date" id="clim-rec-tx-max-date">—</span>
+                                    </div>
+                                    <div class="clim-rec-col">
+                                        <span class="clim-rec-head">record min.</span>
+                                        <span class="clim-rec-val" id="clim-rec-tx-min">—</span>
+                                        <span class="clim-rec-date" id="clim-rec-tx-min-date">—</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 2. Température minimale -->
+                            <div class="clim-band clim-band-tn">
+                                <div class="clim-band-left">
+                                    <span class="clim-band-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0Z" stroke="#7dd3fc" stroke-width="2"/>
+                                            <circle cx="11.5" cy="17.5" r="2.5" fill="#0ea5e9"/>
+                                            <line x1="11.5" y1="12" x2="11.5" y2="16" stroke="#0ea5e9" stroke-width="2.2" stroke-linecap="round"/>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <div class="clim-band-title">Température minimale</div>
+                                        <div class="clim-band-sub">0h à 24h locales</div>
+                                    </div>
+                                </div>
+                                <div class="clim-band-right">
+                                    <div class="clim-band-val" id="clim-tn-val">—</div>
+                                    <span class="clim-time-chip" id="clim-tn-time" hidden>—</span>
+                                </div>
+                            </div>
+
+                            <!-- Records mensuels des Tn -->
+                            <div class="clim-records-row clim-records-tn">
+                                <span class="clim-records-label" id="clim-rec-tn-title">Records en ce mois</span>
+                                <div class="clim-records-pair">
+                                    <div class="clim-rec-col">
+                                        <span class="clim-rec-head">record min.</span>
+                                        <span class="clim-rec-val" id="clim-rec-tn-min">—</span>
+                                        <span class="clim-rec-date" id="clim-rec-tn-min-date">—</span>
+                                    </div>
+                                    <div class="clim-rec-col">
+                                        <span class="clim-rec-head">record max.</span>
+                                        <span class="clim-rec-val" id="clim-rec-tn-max">—</span>
+                                        <span class="clim-rec-date" id="clim-rec-tn-max-date">—</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- 3. Rafale maximale -->
+                            <div class="clim-band clim-band-gust">
+                                <div class="clim-band-left">
+                                    <span class="clim-band-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none">
+                                            <line x1="4" y1="3" x2="4" y2="22" stroke="#cbd5e1" stroke-width="2" stroke-linecap="round"/>
+                                            <polygon points="5,5 21,7.5 21,11.5 5,14" fill="#ef4444" stroke="#f8fafc" stroke-width="1"/>
+                                            <polygon points="10,5.8 14,6.4 14,12.6 10,13.2" fill="#f8fafc"/>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <div class="clim-band-title">Rafale maximale</div>
+                                        <div class="clim-band-sub">0h–24h locales</div>
+                                    </div>
+                                </div>
+                                <div class="clim-band-right">
+                                    <div class="clim-band-val" id="clim-gust-val">—</div>
+                                    <span class="clim-time-chip" id="clim-gust-meta" hidden>—</span>
+                                </div>
+                            </div>
+
+                            <!-- 4. Cumul maxi en 1h -->
+                            <div class="clim-band clim-band-rain1h">
+                                <div class="clim-band-left">
+                                    <span class="clim-band-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="#5eead4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M20 16.2A4.5 4.5 0 0 0 17.5 8h-1.8A7 7 0 1 0 4 14.9"/>
+                                            <path d="M16 14v6M8 14v6M12 16v6"/>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <div class="clim-band-title">Cumul maxi en 1h</div>
+                                        <div class="clim-band-sub">60 minutes glissantes</div>
+                                    </div>
+                                </div>
+                                <div class="clim-band-right">
+                                    <div class="clim-band-val" id="clim-rain1h-val">—</div>
+                                </div>
+                            </div>
+
+                            <!-- 5. Cumul du jour -->
+                            <div class="clim-band clim-band-rainday">
+                                <div class="clim-band-left">
+                                    <span class="clim-band-icon" aria-hidden="true">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                            <path d="M20 17.58A5 5 0 0 0 18 8h-1.26A8 8 0 1 0 4 16.25"/>
+                                            <line x1="8" y1="16" x2="8.01" y2="16"/>
+                                            <line x1="12" y1="18" x2="12.01" y2="18"/>
+                                            <line x1="16" y1="16" x2="16.01" y2="16"/>
+                                        </svg>
+                                    </span>
+                                    <div>
+                                        <div class="clim-band-title">Cumul du jour</div>
+                                        <div class="clim-band-sub">0h à 24h locales</div>
+                                    </div>
+                                </div>
+                                <div class="clim-band-right">
+                                    <div class="clim-band-val" id="clim-rainday-val">—</div>
+                                </div>
+                            </div>
+
+                            <!-- 6. Degrés Jour Unifiés (DJU) -->
+                            <div class="clim-band clim-band-dju">
+                                <div class="clim-band-left">
+                                    <div>
+                                        <div class="clim-band-title">Degrés Jour Unifiés (DJU)</div>
+                                        <div class="clim-band-sub">méthode « professionnels de l'énergie », base 18 °C</div>
+                                    </div>
+                                </div>
+                                <div class="clim-band-right">
+                                    <div class="clim-dju-vals">
+                                        <span><strong id="clim-djc-val">—</strong> chauffe (DJC)</span>
+                                        <span><strong id="clim-djf-val">—</strong> froid (DJF)</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Colonne droite : Graphique à barres flottantes Tn–Tx -->
+                        <section class="clim-chart-card" aria-labelledby="clim-chart-heading">
+                            <div class="clim-chart-head">
+                                <div>
+                                    <h2 class="clim-chart-title" id="clim-chart-heading">Climatologie Tn / Tx</h2>
+                                    <p class="clim-chart-sub"><?= $stationTitle ?> — Plages de températures minimales et maximales (°C)</p>
+                                </div>
+                                <div class="segmented-group" role="group" aria-label="Série climatologique">
+                                    <button type="button" class="seg-btn is-active" data-clim-series="recent">14 jours</button>
+                                    <button type="button" class="seg-btn" data-clim-series="years">Ce jour / année</button>
+                                </div>
+                            </div>
+                            <div class="clim-canvas-box">
+                                <canvas id="chart-clim-bars"></canvas>
+                            </div>
+                        </section>
+                    </div>
+
+                    <!-- Tableau horaire / demi-horaire de la journée -->
+                    <div class="ic-table-card">
+                        <div class="ic-table-scroll">
+                            <table class="ic-table" aria-label="Relevés horaires de la journée">
+                                <thead>
+                                    <tr>
+                                        <th>Heure locale</th>
+                                        <th>Température</th>
+                                        <th>Temps</th>
+                                        <th>Pluie</th>
+                                        <th>Vent</th>
+                                        <th>Humidité</th>
+                                        <th>Bio-météo</th>
+                                        <th>Pt. de rosée</th>
+                                        <th>Pression</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-hourly-table">
+                                    <tr><td colspan="9">Chargement des relevés…</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SOUS-VUE B : PAR JOURNÉE (TABLEAU MENSUEL) -->
+                <div class="tableaux-subview" id="subview-tab-month" hidden>
+                    <!-- Bandeau récapitulatif du mois -->
+                    <div class="month-kpi-strip" aria-label="Bilan mensuel">
+                        <div class="month-kpi-box">
+                            <span class="month-kpi-label">Tempé. min moyenne</span>
+                            <span class="month-kpi-val" id="mkpi-tn-avg">—</span>
+                        </div>
+                        <div class="month-kpi-box">
+                            <span class="month-kpi-label">Tempé. max moyenne</span>
+                            <span class="month-kpi-val" id="mkpi-tx-avg">—</span>
+                        </div>
+                        <div class="month-kpi-box">
+                            <span class="month-kpi-label">Cumul précipitations</span>
+                            <span class="month-kpi-val" id="mkpi-rain">—</span>
+                        </div>
+                        <div class="month-kpi-box">
+                            <span class="month-kpi-label">Rafale maximale</span>
+                            <span class="month-kpi-val" id="mkpi-gust">—</span>
+                        </div>
+                        <div class="month-kpi-box">
+                            <span class="month-kpi-label">Cumul DJU (base 18 °C)</span>
+                            <span class="month-kpi-val" id="mkpi-dju">—</span>
+                        </div>
+                    </div>
+
+                    <div class="ic-table-card">
+                        <div class="ic-table-scroll">
+                            <table class="ic-table" aria-label="Tableau climatologique mensuel par journée">
+                                <thead>
+                                    <tr>
+                                        <th>Jour</th>
+                                        <th>Tempé. min</th>
+                                        <th>Tempé. max</th>
+                                        <th>Précip.</th>
+                                        <th>Rafale max</th>
+                                        <th>DJU Chauffe</th>
+                                        <th>Temps observé</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-monthly-table">
+                                    <tr><td colspan="7">Chargement du mois…</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ==============================================================
+                 ONGLET 6 : SAUVEGARDE & RESTAURATION SQLITE (DOWNLOAD / UPLOAD)
                  ============================================================== -->
             <div class="tab-view" id="view-sauvegarde" role="tabpanel" aria-labelledby="tab-sauvegarde" hidden>
                 <div class="backup-layout">
@@ -712,7 +1014,15 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             staleThresholdSec: <?= (int) STALE_THRESHOLD_SECONDS ?>,
             countdownSec: REFRESH_INTERVAL_SEC,
             isFetching: false,
-            charts: {}
+            charts: {},
+            tabMode: 'day',
+            tabDate: document.getElementById('history-date-picker').value,
+            tabMonth: document.getElementById('history-date-picker').value.slice(0, 7),
+            tabStep: '30',
+            climSeriesMode: 'recent',
+            climSeriesManual: false,
+            climChart: null,
+            lastTableauxPayload: null
         };
 
         const el = {
@@ -1794,7 +2104,7 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
         }
 
         function activerOnglet(tabName) {
-            const validTabs = ['actuel', 'vent', 'interieur', 'evolution', 'sauvegarde', 'aide'];
+            const validTabs = ['actuel', 'vent', 'interieur', 'evolution', 'tableaux', 'sauvegarde', 'aide'];
             const target = validTabs.includes(tabName) ? tabName : 'actuel';
             state.activeTab = target;
 
@@ -1816,6 +2126,9 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
 
             if (target === 'evolution') {
                 Object.values(state.charts).forEach(c => c && c.resize());
+            } else if (target === 'tableaux') {
+                chargerTableaux();
+                if (state.climChart) state.climChart.resize();
             } else if (target === 'sauvegarde') {
                 chargerInfosSauvegarde();
             }
@@ -1831,6 +2144,629 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             const [y, m, d] = dateIso.split('-').map(Number);
             const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
             return dt.toISOString().slice(0, 10);
+        }
+
+        /* ==================================================================
+           Onglet Tableaux & Résumé Climatologique (Horaire, Mensuel, DJU)
+           ================================================================== */
+
+        function escapeHtml(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function fmtPoint(val, dec = 1) {
+            if (!isNum(val)) return '—';
+            return Number(val).toFixed(dec);
+        }
+
+        function couleurBarreThermique(t) {
+            if (!isNum(t)) return 'transparent';
+            const v = Number(t);
+            if (v < -5) return '#3b82f6';
+            if (v < 0)  return '#00b4ff';
+            if (v < 5)  return '#00e5a3';
+            if (v < 10) return '#22d34b';
+            if (v < 15) return '#84e10c';
+            if (v < 20) return '#eab308';
+            if (v < 25) return '#f97316';
+            if (v < 30) return '#ef4444';
+            return '#be123c';
+        }
+
+        function couleurBarrePluie(mm) {
+            if (!isNum(mm) || Number(mm) <= 0) return 'transparent';
+            const v = Number(mm);
+            if (v < 2)  return '#38bdf8';
+            if (v < 10) return '#0284c7';
+            return '#6366f1';
+        }
+
+        function svgFlecheVentHoraire(deg, cardinal) {
+            if (!isNum(deg)) return '';
+            const blowAngle = (Number(deg) + 180) % 360;
+            const tip = cardinal ? `Vent de secteur ${escapeHtml(cardinal)} (${Math.round(Number(deg))}°)` : `${Math.round(Number(deg))}°`;
+            return `<svg class="ic-wind-arrow" viewBox="0 0 16 16" aria-label="${tip}" title="${tip}">
+                <g transform="rotate(${blowAngle} 8 8)">
+                    <polygon points="8,1.6 12.6,13.4 8,10.6 3.4,13.4" fill="#65c454" stroke="#1b3a1a" stroke-width="0.7"/>
+                </g>
+            </svg>`;
+        }
+
+        function svgDisqueSecteurRafale(sectorIdx, cardinal) {
+            let wedge = '';
+            if (isNum(sectorIdx)) {
+                const centerDeg = Number(sectorIdx) * 22.5;
+                const a1 = (centerDeg - 13) * Math.PI / 180;
+                const a2 = (centerDeg + 13) * Math.PI / 180;
+                const r = 10.5;
+                const x1 = (13 + r * Math.sin(a1)).toFixed(2);
+                const y1 = (13 - r * Math.cos(a1)).toFixed(2);
+                const x2 = (13 + r * Math.sin(a2)).toFixed(2);
+                const y2 = (13 - r * Math.cos(a2)).toFixed(2);
+                wedge = `<path d="M 13 13 L ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2} Z" fill="#3b82f6" fill-opacity="0.9"/>`;
+            }
+            const label = cardinal ? `Direction rafale : ${escapeHtml(cardinal)}` : 'Direction rafale';
+            return `<svg class="ic-sector-disc" viewBox="0 0 26 26" aria-label="${label}" title="${label}">
+                <circle cx="13" cy="13" r="11" fill="rgba(255,255,255,0.04)" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
+                <line x1="13" y1="2" x2="13" y2="24" stroke="rgba(255,255,255,0.2)" stroke-width="0.8"/>
+                <line x1="2" y1="13" x2="24" y2="13" stroke="rgba(255,255,255,0.2)" stroke-width="0.8"/>
+                ${wedge}
+            </svg>`;
+        }
+
+        function iconeTempsCellule(iconType) {
+            if (iconType === 'rain') {
+                return '<span title="Précipitations observées">🌧️</span>';
+            }
+            if (iconType === 'sun') {
+                return '<span title="Ensoleillement">☀️</span>';
+            }
+            return '';
+        }
+
+        function basculerSousVueTableaux(mode) {
+            state.tabMode = mode === 'month' ? 'month' : 'day';
+            document.querySelectorAll('[data-tab-mode]').forEach(b => {
+                b.classList.toggle('is-active', b.dataset.tabMode === state.tabMode);
+            });
+
+            const dayControls = document.getElementById('tab-day-controls');
+            const monthControls = document.getElementById('tab-month-controls');
+            const subDay = document.getElementById('subview-tab-day');
+            const subMonth = document.getElementById('subview-tab-month');
+
+            if (dayControls) dayControls.hidden = (state.tabMode !== 'day');
+            if (monthControls) monthControls.hidden = (state.tabMode !== 'month');
+            if (subDay) subDay.hidden = (state.tabMode !== 'day');
+            if (subMonth) subMonth.hidden = (state.tabMode !== 'month');
+
+            if (state.tabMode === 'day' && state.climChart) {
+                state.climChart.resize();
+            }
+        }
+
+        function rendreResumeClimatologique(summary) {
+            const s = summary || {};
+            const setTxt = (id, txt) => {
+                const n = document.getElementById(id);
+                if (n) n.textContent = txt;
+            };
+            const setChip = (id, txt) => {
+                const n = document.getElementById(id);
+                if (!n) return;
+                if (txt) {
+                    n.textContent = txt;
+                    n.hidden = false;
+                } else {
+                    n.hidden = true;
+                }
+            };
+
+            setTxt('clim-date-subtitle', s.label_fr ? `${s.label_fr} (0h–24h)` : '0h à 24h locales');
+            setTxt('clim-tx-val', isNum(s.temp_max) ? `${fmtPoint(s.temp_max, 1)}°C` : '—');
+            setChip('clim-tx-time', s.temp_max_time ? `à ${s.temp_max_time}` : '');
+
+            setTxt('clim-tn-val', isNum(s.temp_min) ? `${fmtPoint(s.temp_min, 1)}°C` : '—');
+            setChip('clim-tn-time', s.temp_min_time ? `à ${s.temp_min_time}` : '');
+
+            const mName = s.month_name_fr || 'ce mois';
+            setTxt('clim-rec-tx-title', `Records en ${mName}`);
+            setTxt('clim-rec-tn-title', `Records en ${mName}`);
+
+            const rec = s.month_records || {};
+            setTxt('clim-rec-tx-max', rec.tx_max && isNum(rec.tx_max.val) ? `${fmtPoint(rec.tx_max.val, 1)}°C` : '—');
+            setTxt('clim-rec-tx-max-date', rec.tx_max?.date || '—');
+            setTxt('clim-rec-tx-min', rec.tx_min && isNum(rec.tx_min.val) ? `${fmtPoint(rec.tx_min.val, 1)}°C` : '—');
+            setTxt('clim-rec-tx-min-date', rec.tx_min?.date || '—');
+
+            setTxt('clim-rec-tn-min', rec.tn_min && isNum(rec.tn_min.val) ? `${fmtPoint(rec.tn_min.val, 1)}°C` : '—');
+            setTxt('clim-rec-tn-min-date', rec.tn_min?.date || '—');
+            setTxt('clim-rec-tn-max', rec.tn_max && isNum(rec.tn_max.val) ? `${fmtPoint(rec.tn_max.val, 1)}°C` : '—');
+            setTxt('clim-rec-tn-max-date', rec.tn_max?.date || '—');
+
+            setTxt('clim-gust-val', isNum(s.gust_max) ? `${fmtPoint(s.gust_max, 1)} km/h` : '—');
+            const gustParts = [];
+            if (s.gust_max_time) gustParts.push(`à ${s.gust_max_time}`);
+            if (s.gust_cardinal) gustParts.push(s.gust_cardinal);
+            setChip('clim-gust-meta', gustParts.join(' · '));
+
+            setTxt('clim-rain1h-val', isNum(s.rain_max_1h) ? `${fmtPoint(s.rain_max_1h, 1)} mm` : '0.0 mm');
+            setTxt('clim-rainday-val', isNum(s.rain_total) ? `${fmtPoint(s.rain_total, 1)} mm` : '0.0 mm');
+
+            setTxt('clim-djc-val', s.dju && isNum(s.dju.djc) ? fmtPoint(s.dju.djc, 1) : '—');
+            setTxt('clim-djf-val', s.dju && isNum(s.dju.djf) ? fmtPoint(s.dju.djf, 1) : '—');
+        }
+
+        const climFloatingLabelsPlugin = {
+            id: 'climFloatingLabels',
+            afterDatasetsDraw(chart) {
+                const { ctx } = chart;
+                const meta = chart.getDatasetMeta(0);
+                const rawData = chart.data.datasets[0]?.data || [];
+                if (!meta || !meta.data) return;
+
+                ctx.save();
+                ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+                ctx.textAlign = 'center';
+
+                meta.data.forEach((barElem, idx) => {
+                    const pair = rawData[idx];
+                    if (!Array.isArray(pair) || !isNum(pair[0]) || !isNum(pair[1])) return;
+                    const tn = Number(pair[0]);
+                    const tx = Number(pair[1]);
+                    const topY = Math.min(barElem.y, barElem.base);
+                    const botY = Math.max(barElem.y, barElem.base);
+
+                    ctx.fillStyle = '#f3f6f9';
+                    ctx.textBaseline = 'bottom';
+                    ctx.fillText(tx.toFixed(1), barElem.x, topY - 4);
+
+                    ctx.fillStyle = '#9dd9ff';
+                    ctx.textBaseline = 'top';
+                    ctx.fillText(tn.toFixed(1), barElem.x, botY + 4);
+                });
+                ctx.restore();
+            }
+        };
+
+        function rendreGraphiqueClimatologie(climObj) {
+            if (!window.Chart || !climObj) return;
+            const canvas = document.getElementById('chart-clim-bars');
+            if (!canvas) return;
+
+            const yearsArr = Array.isArray(climObj.same_day_years) ? climObj.same_day_years : [];
+            const recentArr = Array.isArray(climObj.recent_days) ? climObj.recent_days : [];
+
+            if (!state.climSeriesManual) {
+                state.climSeriesMode = yearsArr.length >= 2 ? 'years' : 'recent';
+                document.querySelectorAll('[data-clim-series]').forEach(b => {
+                    b.classList.toggle('is-active', b.dataset.climSeries === state.climSeriesMode);
+                });
+            }
+
+            const activeArr = state.climSeriesMode === 'years' ? yearsArr : recentArr;
+            const heading = document.getElementById('clim-chart-heading');
+            if (heading) {
+                heading.textContent = state.climSeriesMode === 'years'
+                    ? (climObj.day_month_title || 'Climatologie par année')
+                    : (climObj.recent_title || 'Amplitudes Tn / Tx récentes');
+            }
+
+            const labels = activeArr.map(item => item.label);
+            const pairs = activeArr.map(item => {
+                const tn = Number(item.temp_min);
+                const tx = Number(item.temp_max);
+                // Garantir une hauteur visuelle minimale si Tn === Tx sur une journée tout juste commencée
+                return tx - tn < 0.15 ? [tn, Number((tn + 0.15).toFixed(2))] : [tn, tx];
+            });
+            const exactPairs = activeArr.map(item => [Number(item.temp_min), Number(item.temp_max)]);
+
+            let minV = 0;
+            let maxV = 15;
+            if (exactPairs.length > 0) {
+                minV = Math.min(...exactPairs.map(p => p[0]));
+                maxV = Math.max(...exactPairs.map(p => p[1]));
+            }
+            const pad = Math.max(2.5, (maxV - minV) * 0.22);
+
+            if (state.climChart) {
+                state.climChart.destroy();
+                state.climChart = null;
+            }
+
+            state.climChart = new window.Chart(canvas.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels,
+                    datasets: [{
+                        label: 'Plage Tn – Tx (°C)',
+                        data: pairs,
+                        exactPairs,
+                        backgroundColor: 'rgba(108, 178, 235, 0.88)',
+                        hoverBackgroundColor: '#82c4f8',
+                        borderColor: '#93d3ff',
+                        borderWidth: 1,
+                        borderRadius: 2,
+                        borderSkipped: false,
+                        maxBarThickness: 54
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#0f171e',
+                            borderColor: 'rgba(255,255,255,0.18)',
+                            borderWidth: 1,
+                            callbacks: {
+                                label(ctx) {
+                                    const ep = ctx.dataset.exactPairs?.[ctx.dataIndex];
+                                    if (!ep) return '';
+                                    return `Min : ${ep[0].toFixed(1)} °C  |  Max : ${ep[1].toFixed(1)} °C`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#cdd5dd', font: { size: 11, weight: '600' } }
+                        },
+                        y: {
+                            suggestedMin: Math.floor(minV - pad),
+                            suggestedMax: Math.ceil(maxV + pad),
+                            grid: { color: 'rgba(255,255,255,0.07)' },
+                            ticks: {
+                                color: '#8a97a4',
+                                font: { size: 11 },
+                                callback: v => `${v}°`
+                            },
+                            title: {
+                                display: true,
+                                text: 'Températures (°C)',
+                                color: '#8a97a4',
+                                font: { size: 11 }
+                            }
+                        }
+                    }
+                },
+                plugins: [climFloatingLabelsPlugin]
+            });
+        }
+
+        function rendreTableauHoraire(rows) {
+            const tbody = document.getElementById('tbody-hourly-table');
+            if (!tbody) return;
+
+            if (!Array.isArray(rows) || rows.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:1.6rem;">Aucun relevé disponible pour cette journée.</td></tr>';
+                return;
+            }
+
+            const html = rows.map(r => {
+                const tBar = couleurBarreThermique(r.temp);
+                const bioBar = couleurBarreThermique(r.bio);
+                const dewBar = couleurBarreThermique(r.dew);
+                const humBar = isNum(r.hum) ? '#0ea5e9' : 'transparent';
+                const presBar = isNum(r.pres) ? '#f59e0b' : 'transparent';
+
+                const tempCell = isNum(r.temp)
+                    ? `<strong>${fmtPoint(r.temp, 1)}</strong> <span class="ic-unit">°C</span>`
+                    : '—';
+
+                let rainCell = '';
+                if (r.show_rain_1h && isNum(r.rain_1h)) {
+                    const isWet = Number(r.rain_1h) > 0;
+                    const rDisp = Number(r.rain_1h) === 0 ? '0' : fmtPoint(r.rain_1h, 1);
+                    rainCell = `<div class="ic-rain-slot${isWet ? ' is-wet' : ''}">
+                        <span>${rDisp} mm/1h</span>
+                        <span>${isWet ? '🌧️' : '☁️'}</span>
+                    </div>`;
+                }
+
+                let windCell = '—';
+                if (isNum(r.wind) || isNum(r.gust)) {
+                    const wStr = isNum(r.wind) ? Math.round(Number(r.wind)) : '0';
+                    const gStr = isNum(r.gust) ? (Number(r.gust) === 0 ? '0' : fmtPoint(r.gust, 1)) : '0';
+                    windCell = `<div class="ic-wind-cell">
+                        ${svgFlecheVentHoraire(r.dir, r.dir_cardinal)}
+                        <div class="ic-wind-lines">
+                            <span><strong>${wStr}</strong> <span class="ic-unit">km/h</span></span>
+                            <span class="ic-wind-raf">raf. <strong>${gStr}</strong></span>
+                        </div>
+                    </div>`;
+                }
+
+                const humCell = isNum(r.hum) ? `<strong>${r.hum}%</strong>` : '—';
+                const bioCell = isNum(r.bio) ? fmtPoint(r.bio, 1) : '—';
+                const dewCell = isNum(r.dew) ? `<strong>${fmtPoint(r.dew, 1)}</strong> <span class="ic-unit">°C</span>` : '—';
+
+                let presCell = '—';
+                if (isNum(r.pres)) {
+                    let arrow = '→';
+                    let cls = '';
+                    if (r.pres_trend === 'rising') { arrow = '↗'; cls = ' is-up'; }
+                    else if (r.pres_trend === 'falling') { arrow = '↘'; cls = ' is-down'; }
+                    presCell = `<div class="ic-pres-cell">
+                        <span>${fmtPoint(r.pres, 1)} <span class="ic-unit">hPa</span></span>
+                        <span class="ic-pres-trend${cls}">${arrow}</span>
+                    </div>`;
+                }
+
+                return `<tr>
+                    <td>${escapeHtml(r.time_label)}</td>
+                    <td class="has-bar" style="--bar-color:${tBar}">${tempCell}</td>
+                    <td>${iconeTempsCellule(r.weather_icon)}</td>
+                    <td>${rainCell}</td>
+                    <td>${windCell}</td>
+                    <td class="has-bar" style="--bar-color:${humBar}">${humCell}</td>
+                    <td class="has-bar" style="--bar-color:${bioBar}">${bioCell}</td>
+                    <td class="has-bar" style="--bar-color:${dewBar}">${dewCell}</td>
+                    <td class="has-bar" style="--bar-color:${presBar}">${presCell}</td>
+                </tr>`;
+            }).join('');
+
+            tbody.innerHTML = html;
+        }
+
+        function rendreTableauMensuel(monthView) {
+            if (!monthView) return;
+            const tbody = document.getElementById('tbody-monthly-table');
+            const selectEl = document.getElementById('tab-month-select');
+            const btnPrevM = document.getElementById('btn-tab-prev-month');
+            const btnNextM = document.getElementById('btn-tab-next-month');
+
+            if (selectEl && Array.isArray(monthView.available_months)) {
+                selectEl.innerHTML = monthView.available_months.map(m =>
+                    `<option value="${escapeHtml(m.value)}"${m.value === monthView.month ? ' selected' : ''}>${escapeHtml(m.label)}</option>`
+                ).join('');
+            }
+            if (btnPrevM) {
+                btnPrevM.dataset.targetMonth = monthView.prev_month || '';
+                btnPrevM.textContent = `« ${monthView.prev_month_label || 'MOIS PRÉC.'}`;
+            }
+            if (btnNextM) {
+                btnNextM.dataset.targetMonth = monthView.next_month || '';
+                btnNextM.textContent = `${monthView.next_month_label || 'MOIS SUIV.'} »`;
+                btnNextM.disabled = !monthView.can_next;
+            }
+
+            const tot = monthView.totals || {};
+            const setTxt = (id, v) => {
+                const n = document.getElementById(id);
+                if (n) n.textContent = v;
+            };
+            setTxt('mkpi-tn-avg', isNum(tot.tn_avg) ? `${fmtPoint(tot.tn_avg, 1)} °C (min ${fmtPoint(tot.tn_min, 1)}°)` : '—');
+            setTxt('mkpi-tx-avg', isNum(tot.tx_avg) ? `${fmtPoint(tot.tx_avg, 1)} °C (max ${fmtPoint(tot.tx_max, 1)}°)` : '—');
+            setTxt('mkpi-rain', isNum(tot.rain_total) ? `${fmtPoint(tot.rain_total, 1)} mm (${tot.rain_days || 0} j ≥ 1 mm)` : '—');
+            setTxt('mkpi-gust', isNum(tot.gust_max) ? `${fmtPoint(tot.gust_max, 1)} km/h` : '—');
+            setTxt('mkpi-dju', `${fmtPoint(tot.djc_total ?? 0, 1)} DJC · ${fmtPoint(tot.djf_total ?? 0, 1)} DJF`);
+
+            if (!tbody) return;
+            const days = Array.isArray(monthView.days) ? monthView.days : [];
+            if (days.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1.6rem;">Aucune donnée pour ce mois.</td></tr>';
+                return;
+            }
+
+            const calIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>`;
+
+            tbody.innerHTML = days.map(d => {
+                const rowClasses = [];
+                if (d.has_data) rowClasses.push('is-clickable');
+                else rowClasses.push('is-empty-day');
+                if (d.is_weekend) rowClasses.push('ic-day-weekend');
+
+                const tnBar = couleurBarreThermique(d.temp_min);
+                const txBar = couleurBarreThermique(d.temp_max);
+                const rBar = couleurBarrePluie(d.rain_total);
+
+                const tnCell = isNum(d.temp_min)
+                    ? `<strong>${fmtPoint(d.temp_min, 1)}</strong> <span class="ic-unit">°C</span>`
+                    : '—';
+                const txCell = isNum(d.temp_max)
+                    ? `<strong>${fmtPoint(d.temp_max, 1)}</strong> <span class="ic-unit">°C</span>`
+                    : '—';
+                const rainCell = isNum(d.rain_total)
+                    ? `<strong>${fmtPoint(d.rain_total, 1)}</strong> <span class="ic-unit">mm</span>`
+                    : '—';
+
+                const gustCell = isNum(d.gust_max)
+                    ? `<div class="ic-gust-cell">
+                        <div class="ic-gust-lines">
+                            <strong>${fmtPoint(d.gust_max, 1)}</strong>
+                            <span class="ic-unit">km/h</span>
+                        </div>
+                        ${svgDisqueSecteurRafale(d.gust_sector, d.gust_cardinal)}
+                    </div>`
+                    : '—';
+
+                const djcCell = isNum(d.djc) ? `${fmtPoint(d.djc, 1)}` : '—';
+
+                const obsBadges = Array.isArray(d.events) && d.events.length > 0
+                    ? `<div class="ic-obs-wrap">` + d.events.map(ev => {
+                        const ico = ev.type === 'rain' ? '🌧️' : (ev.type === 'wind' ? '💨' : '☀️');
+                        return `<span class="ic-obs-badge"><span class="ic-obs-hour">${escapeHtml(ev.hour)}</span><span class="ic-obs-icon">${ico}</span></span>`;
+                    }).join('') + `</div>`
+                    : '';
+
+                const dataAttr = d.has_data ? ` data-day-date="${escapeHtml(d.date)}" title="Voir le détail horaire et le résumé du ${escapeHtml(d.label)}"` : '';
+
+                return `<tr class="${rowClasses.join(' ')}"${dataAttr}>
+                    <td><span class="ic-day-link">${calIcon}<span>${escapeHtml(d.label)}</span></span></td>
+                    <td class="has-bar" style="--bar-color:${tnBar}">${tnCell}</td>
+                    <td class="has-bar" style="--bar-color:${txBar}">${txCell}</td>
+                    <td class="has-bar" style="--bar-color:${rBar}">${rainCell}</td>
+                    <td>${gustCell}</td>
+                    <td>${djcCell}</td>
+                    <td style="text-align:left;">${obsBadges}</td>
+                </tr>`;
+            }).join('');
+
+            // Clic sur une journée du mois -> ouvre directement son tableau horaire et son résumé !
+            tbody.querySelectorAll('tr[data-day-date]').forEach(tr => {
+                tr.addEventListener('click', () => {
+                    const targetDate = tr.getAttribute('data-day-date');
+                    if (!targetDate) return;
+                    state.tabDate = targetDate;
+                    const dp = document.getElementById('tab-date-picker');
+                    if (dp) dp.value = targetDate;
+                    basculerSousVueTableaux('day');
+                    chargerTableaux();
+                });
+            });
+        }
+
+        function actualiserBoutonsDateTableaux() {
+            const btnNext = document.getElementById('btn-tab-next-day');
+            const btnToday = document.getElementById('btn-tab-today');
+            const isToday = state.tabDate >= state.todayDate;
+            if (btnNext) btnNext.disabled = isToday;
+            if (btnToday) btnToday.disabled = isToday;
+        }
+
+        async function chargerTableaux() {
+            actualiserBoutonsDateTableaux();
+            try {
+                const url = `api/tableaux.php?date=${encodeURIComponent(state.tabDate)}&month=${encodeURIComponent(state.tabMonth)}&step=${encodeURIComponent(state.tabStep)}&_=${Date.now()}`;
+                const res = await fetch(url, { cache: 'no-store' });
+                const payload = await res.json();
+                if (!res.ok || !payload || payload.ok !== true) {
+                    throw new Error(payload?.error || `HTTP ${res.status}`);
+                }
+
+                state.lastTableauxPayload = payload;
+                if (payload.today_date) {
+                    const dp = document.getElementById('tab-date-picker');
+                    if (dp) dp.max = payload.today_date;
+                }
+
+                if (payload.day_view) {
+                    rendreResumeClimatologique(payload.day_view.summary);
+                    rendreGraphiqueClimatologie(payload.day_view.climatology);
+                    rendreTableauHoraire(payload.day_view.rows);
+                }
+                if (payload.month_view) {
+                    rendreTableauMensuel(payload.month_view);
+                }
+                actualiserBoutonsDateTableaux();
+            } catch (err) {
+                console.error('Erreur chargement tableaux climatologiques :', err);
+            }
+        }
+
+        function initialiserTableaux() {
+            document.querySelectorAll('[data-tab-mode]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    basculerSousVueTableaux(btn.dataset.tabMode);
+                });
+            });
+
+            document.querySelectorAll('[data-tab-step]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const st = btn.dataset.tabStep;
+                    if (!st || st === state.tabStep) return;
+                    state.tabStep = st;
+                    document.querySelectorAll('[data-tab-step]').forEach(b => {
+                        b.classList.toggle('is-active', b.dataset.tabStep === state.tabStep);
+                    });
+                    chargerTableaux();
+                });
+            });
+
+            document.querySelectorAll('[data-clim-series]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const mode = btn.dataset.climSeries === 'years' ? 'years' : 'recent';
+                    state.climSeriesMode = mode;
+                    state.climSeriesManual = true;
+                    document.querySelectorAll('[data-clim-series]').forEach(b => {
+                        b.classList.toggle('is-active', b.dataset.climSeries === mode);
+                    });
+                    if (state.lastTableauxPayload?.day_view?.climatology) {
+                        rendreGraphiqueClimatologie(state.lastTableauxPayload.day_view.climatology);
+                    }
+                });
+            });
+
+            const dp = document.getElementById('tab-date-picker');
+            const btnPrevD = document.getElementById('btn-tab-prev-day');
+            const btnNextD = document.getElementById('btn-tab-next-day');
+            const btnTodayD = document.getElementById('btn-tab-today');
+
+            if (dp) {
+                dp.addEventListener('change', () => {
+                    if (!dp.value) return;
+                    state.tabDate = dp.value > state.todayDate ? state.todayDate : dp.value;
+                    state.tabMonth = state.tabDate.slice(0, 7);
+                    dp.value = state.tabDate;
+                    chargerTableaux();
+                });
+            }
+            if (btnPrevD) {
+                btnPrevD.addEventListener('click', () => {
+                    state.tabDate = decalerDate(state.tabDate, -1);
+                    state.tabMonth = state.tabDate.slice(0, 7);
+                    if (dp) dp.value = state.tabDate;
+                    chargerTableaux();
+                });
+            }
+            if (btnNextD) {
+                btnNextD.addEventListener('click', () => {
+                    const nxt = decalerDate(state.tabDate, 1);
+                    if (nxt <= state.todayDate) {
+                        state.tabDate = nxt;
+                        state.tabMonth = state.tabDate.slice(0, 7);
+                        if (dp) dp.value = state.tabDate;
+                        chargerTableaux();
+                    }
+                });
+            }
+            if (btnTodayD) {
+                btnTodayD.addEventListener('click', () => {
+                    state.tabDate = state.todayDate;
+                    state.tabMonth = state.todayDate.slice(0, 7);
+                    if (dp) dp.value = state.tabDate;
+                    chargerTableaux();
+                });
+            }
+
+            const selM = document.getElementById('tab-month-select');
+            const btnPrevM = document.getElementById('btn-tab-prev-month');
+            const btnNextM = document.getElementById('btn-tab-next-month');
+
+            if (selM) {
+                selM.addEventListener('change', () => {
+                    if (!selM.value) return;
+                    state.tabMonth = selM.value;
+                    chargerTableaux();
+                });
+            }
+            if (btnPrevM) {
+                btnPrevM.addEventListener('click', () => {
+                    if (btnPrevM.dataset.targetMonth) {
+                        state.tabMonth = btnPrevM.dataset.targetMonth;
+                        chargerTableaux();
+                    }
+                });
+            }
+            if (btnNextM) {
+                btnNextM.addEventListener('click', () => {
+                    if (btnNextM.dataset.targetMonth && !btnNextM.disabled) {
+                        state.tabMonth = btnNextM.dataset.targetMonth;
+                        chargerTableaux();
+                    }
+                });
+            }
         }
 
         /* ==================================================================
@@ -2058,12 +2994,22 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                 }
 
                 const wasViewingToday = state.selectedDate === state.todayDate;
+                const wasTabToday = state.tabDate === state.todayDate;
                 if (data.today_date) {
                     state.todayDate = data.today_date;
                     el.datePicker.max = data.today_date;
                     if (wasViewingToday && state.selectedDate !== data.today_date) {
                         state.selectedDate = data.today_date;
                         el.datePicker.value = data.today_date;
+                    }
+                    if (wasTabToday && state.tabDate !== data.today_date) {
+                        state.tabDate = data.today_date;
+                        state.tabMonth = data.today_date.slice(0, 7);
+                        const tdp = document.getElementById('tab-date-picker');
+                        if (tdp) {
+                            tdp.max = data.today_date;
+                            tdp.value = data.today_date;
+                        }
                     }
                 }
 
@@ -2076,7 +3022,9 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                 afficherDiagnostic(data.last_diagnostic || null);
                 mettreAJourFraicheur();
                 actualiserBoutonsDate();
-                if (state.activeTab === 'sauvegarde') {
+                if (state.activeTab === 'tableaux') {
+                    chargerTableaux();
+                } else if (state.activeTab === 'sauvegarde') {
                     chargerInfosSauvegarde();
                 }
                 state.countdownSec = REFRESH_INTERVAL_SEC;
@@ -2263,12 +3211,13 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
 
         window.addEventListener('DOMContentLoaded', () => {
             initialiserInfosUrlAide();
+            initialiserTableaux();
             initialiserGestionSauvegarde();
             // Dessiner immédiatement les instruments à vide avant même la réponse réseau
             mettreAJourTousLesInstruments(null);
 
             const initialHash = window.location.hash.replace(/^#/, '').toLowerCase();
-            if (['actuel', 'vent', 'interieur', 'evolution', 'sauvegarde', 'aide'].includes(initialHash)) {
+            if (['actuel', 'vent', 'interieur', 'evolution', 'tableaux', 'sauvegarde', 'aide'].includes(initialHash)) {
                 activerOnglet(initialHash);
             }
 

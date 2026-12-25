@@ -16,10 +16,11 @@
   - `src/db.php`: Initialisation PDO SQLite 3 (`WAL`), tables `readings`, `daily_stats`, `meta`, reconstruction des résumés journaliers et migration automatique des éventuels anciens fichiers `.jsonl`.
   - `src/api/meteo.php`: Endpoint d'ingestion compatible WSLink natif (`wsid`/`wspw`), Wunderground (`ID`/`PASSWORD`) et Ecowitt (`POST`).
   - `src/api/data.php`: Endpoint JSON alimentant le dashboard à partir de SQLite (`current`, `periods`, `wind_rose`, `evolution_series`, `history`, `last_diagnostic`).
+  - `src/api/tableaux.php`: Endpoint SQLite des tableaux horaires/demi-horaires, du tableau mensuel par journée, des records mensuels, du cumul maxi 1 h, des DJU COSTIC (base 18 °C) et de la climatologie Tn–Tx.
   - `src/api/live.php`: Endpoint JSON local avec CORS (`Access-Control-Allow-Origin: *`) exposant les mesures en direct (`temperature`, `humidity`, `pressure`, `wind_speed`, `rain_daily`, `indoor_temperature`, extrêmes du jour) pour intégration dans d'autres applications locales (`?fields=...`, `?flat=1`, `?history=N`).
   - `src/api/backup.php`: Endpoint de statistiques, téléchargement à chaud (`?action=download`) et restauration/fusion (`?action=upload`, `?action=restore_safety`) de la base SQLite.
   - `src/data/.htaccess`: `Require all denied` interdisant tout téléchargement HTTP direct des fichiers `.sqlite`.
-  - `src/index.php` & `src/assets/style.css`: Dashboard météo sombre responsive (6 onglets : Actuel, Vent, Intérieur, Évolution, Sauvegarde, Aide).
+  - `src/index.php` & `src/assets/style.css`: Dashboard météo sombre responsive (7 onglets : Actuel, Vent, Intérieur, Évolution, Tableaux, Sauvegarde, Aide).
 
 ## Coding Standards
 - Convert imperial units (`tempf`, `dewptf`, `baromin`, `windspeedmph`, `windgustmph`, `dailyrainin`, `rainin`) and WSLink `m/s` wind speeds (`t1ws`, `t1wgust`) to metric (`°C`, `hPa`, `km/h`, `mm`) upon ingestion.

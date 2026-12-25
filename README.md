@@ -19,8 +19,8 @@ Serveur autonome et léger écrit en **PHP 8.3 vanilla** (zéro framework, zéro
 - **Ingestion locale 100 % compatible Bresser / WSLink** :
   - Port **HTTPS `6585`** compatible avec les puces Wi-Fi Bresser (`@SECLEVEL=1`, certificat RSA-2048 auto-signé et suites `AES128-SHA` / `AES256-SHA`) et port **HTTP `6584`** pour le dashboard web.
   - Supporte le format natif **WSLink** (`/data/upload.php?wsid=...&wspw=...`), le protocole **Wunderground** (`/weatherstation/updateweatherstation.php?ID=...&PASSWORD=...`) et **Ecowitt (`POST`)**.
-- **Tableau de bord Mode Sombre (6 onglets)** :
-  - **Actuel**, **Vent**, **Intérieur**, **Évolution** (Jour / Semaine / Mois via Chart.js), **Sauvegarde** (Download / Upload SQLite) et **Aide** (paramètres WSLink + diagnostic de réception en direct).
+- **Tableau de bord Mode Sombre (7 onglets)** :
+  - **Actuel**, **Vent**, **Intérieur**, **Évolution** (Jour / Semaine / Mois via Chart.js), **Tableaux** (tableau demi-horaire/horaire, tableau mensuel par journée, fiche résumé climatologique avec records du mois, cumul maxi 1 h, **DJU Chauffe/Froid base 18 °C** et graphique d'amplitude Tn–Tx), **Sauvegarde** (Download / Upload SQLite) et **Aide** (paramètres WSLink + API locale + diagnostic).
 
 ### Arborescence du dépôt
 
@@ -33,10 +33,11 @@ meteo/
 └── src/
     ├── config.php           # Identifiants (1 / 1), fuseau Europe/Paris, chemin SQLite, rétention
     ├── db.php               # Connexion PDO SQLite 3 (WAL), schéma, résumés et migration JSONL
-    ├── index.php            # Tableau de bord météo sombre à 6 onglets (SVG + Chart.js)
+    ├── index.php            # Tableau de bord météo sombre à 7 onglets (SVG + Chart.js)
     ├── api/
     │   ├── meteo.php        # Endpoint d'ingestion WSLink / Wunderground (GET) & Ecowitt (POST)
     │   ├── data.php         # Endpoint JSON alimentant les jauges, bilans et graphiques depuis SQLite
+    │   ├── tableaux.php     # Endpoint SQLite des tableaux horaires/mensuels, records, DJU et climatologie
     │   ├── live.php         # Endpoint JSON local pour applications tierces (CORS, ?fields=..., ?flat=1)
     │   └── backup.php       # Endpoint de sauvegarde (Download VACUUM INTO) et restauration (Upload)
     ├── assets/

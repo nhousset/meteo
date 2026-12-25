@@ -41,3 +41,4 @@ const THROTTLE_SECONDS = 1;
 const STALE_THRESHOLD_SECONDS = 600;
 
 date_default_timezone_set(TIMEZONE);
+@putenv('TZ=' . TIMEZONE);
