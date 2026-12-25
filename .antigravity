@@ -1,28 +1,27 @@
-# Project Rules: Station Météo Bresser (WSLink) - PHP / JSON
+# Project Rules: Station Météo Bresser (WSLink) - PHP 8.3 / SQLite 3
 
 ## Stack & Constraints
 - Language: PHP 8.3 (vanilla, zero external frameworks, zero Composer dependencies).
-- Storage: Lightweight JSON / JSONL file storage only (no MySQL, no SQLite).
-- Environment: Official `php:8.3-apache` Docker image, exposed on host port `6584`.
-- Language for UI & comments: French.
+- Storage: Embedded SQLite 3 (`pdo_sqlite` in `WAL` mode) inside the `php:8.3-apache` Docker image (`src/data/meteo.sqlite`), persisted via `./src/data:/var/www/html/data` Docker volume, with built-in web backup Download (`VACUUM INTO`) and Upload (`ATTACH DATABASE` + `PRAGMA integrity_check` + automatic `.bak` safety snapshot).
+- Environment: Official `php:8.3-apache` Docker image (`meteo-bresser`), exposed on host port `6584` (HTTP dashboard) and `6585` (HTTPS Bresser-compatible SSL `@SECLEVEL=1`).
+- Language for UI, comments & documentation: French.
 
 ## Project Structure
 - Root directory:
-  - `README.md`: Documentation complète d'installation, configuration WSLink et lancement.
-  - `run.sh`: Executable Bash script (`chmod +x`) that builds the Docker image and runs the container on port `6584` (mapping `./src/data` as a persistent volume).
-  - `Dockerfile`: Based on `php:8.3-apache`, copying `src/` into `/var/www/html/` and setting `www-data` ownership on `/var/www/html/data`.
-- `src/`: All PHP, HTML, CSS, JS application source files:
-  - `src/config.php`: Secret key/token, timezone (`Europe/Paris`), retention settings, and storage paths.
-  - `src/api/meteo.php`: Ingestion endpoint receiving HTTP GET requests from Bresser / WSLink (Wunderground protocol) and optional HTTP POST (Ecowitt compatibility).
-  - `src/api/data.php`: Clean JSON API endpoint serving `current.json`, daily history (`?date=YYYY-MM-DD`), and `daily_summary.json`.
-  - `src/data/`: Protected directory (with `.htaccess` `Require all denied`) storing `current.json`, `history/YYYY-MM-DD.jsonl`, and `daily_summary.json`.
-  - `src/index.php`: Responsive dark-mode weather dashboard (French UI, Chart.js via CDN).
-  - `src/assets/style.css`: Modern dark UI styles.
+  - `README.md`: Documentation complète en français (installation, WSLink, sauvegarde SQLite, workflow Git).
+  - `run.sh`: Script Bash exécutable (`chmod +x`) construisant et lançant `meteo-bresser` sur les ports `6584` et `6585`.
+  - `Dockerfile`: Basé sur `php:8.3-apache` avec `sqlite3`, `openssl`, configuration SSL `:443` compatible Bresser et limite d'upload PHP portée à `128M`.
+- `src/`:
+  - `src/config.php`: `STATION_ID` (`1`), `SECRET_KEY` (`1`), `TIMEZONE` (`Europe/Paris`), chemins SQLite et rétention.
+  - `src/db.php`: Initialisation PDO SQLite 3 (`WAL`), tables `readings`, `daily_stats`, `meta`, reconstruction des résumés journaliers et migration automatique des éventuels anciens fichiers `.jsonl`.
+  - `src/api/meteo.php`: Endpoint d'ingestion compatible WSLink natif (`wsid`/`wspw`), Wunderground (`ID`/`PASSWORD`) et Ecowitt (`POST`).
+  - `src/api/data.php`: Endpoint JSON alimentant le dashboard à partir de SQLite (`current`, `periods`, `wind_rose`, `evolution_series`, `history`, `last_diagnostic`).
+  - `src/api/backup.php`: Endpoint de statistiques, téléchargement à chaud (`?action=download`) et restauration/fusion (`?action=upload`, `?action=restore_safety`) de la base SQLite.
+  - `src/data/.htaccess`: `Require all denied` interdisant tout téléchargement HTTP direct des fichiers `.sqlite`.
+  - `src/index.php` & `src/assets/style.css`: Dashboard météo sombre responsive (6 onglets : Actuel, Vent, Intérieur, Évolution, Sauvegarde, Aide).
 
 ## Coding Standards
-- Convert imperial units (`tempf`, `dewptf`, `baromin`, `windspeedmph`, `windgustmph`, `dailyrainin`, `rainin`) to metric (`°C`, `hPa`, `km/h`, `mm`) upon ingestion.
-- Use `LOCK_EX` (`file_put_contents(..., LOCK_EX)`) to prevent JSON corruption on concurrent writes.
-- Always return HTTP `200` with body `success` on valid ingestion (required by WSLink/Bresser).
-- Validate `PASSWORD` (or `?token=`) strictly using `hash_equals()`.
+- Convert imperial units (`tempf`, `dewptf`, `baromin`, `windspeedmph`, `windgustmph`, `dailyrainin`, `rainin`) and WSLink `m/s` wind speeds (`t1ws`, `t1wgust`) to metric (`°C`, `hPa`, `km/h`, `mm`) upon ingestion.
+- Always return HTTP `200` with exact body `success` on valid ingestion (required by WSLink/Bresser).
+- Validate station secret key strictly using `hash_equals()`.
 - Never emit PHP notices/warnings when an optional sensor field is missing.
-- Keep JSON keys short in `.jsonl` history files (`t`, `temp`, `hum`, `pres`, `wind`, `gust`, `dir`, `rain`, `dew`) and round numeric values (1 decimal max, 2 for rain).

@@ -884,6 +884,253 @@ body {
 }
 
 /* ==========================================================================
+   Onglet Sauvegarde & Restauration SQLite (Download / Upload)
+   ========================================================================== */
+
+.backup-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.1rem;
+}
+
+.backup-card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.35rem;
+}
+
+.backup-card-head h2 {
+    margin: 0;
+}
+
+.db-stats-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+    margin-bottom: 1.1rem;
+}
+
+.db-stat-box {
+    padding: 0.75rem 0.9rem;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.db-stat-label {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.db-stat-val {
+    font-family: var(--font-mono);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-white);
+    font-variant-numeric: tabular-nums;
+}
+
+.db-stat-val.is-accent {
+    color: #4dd0ff;
+}
+
+.btn svg {
+    width: 15px;
+    height: 15px;
+    flex-shrink: 0;
+}
+
+.btn-primary {
+    background: var(--brand-blue);
+    border-color: var(--brand-blue);
+    color: #ffffff;
+    padding: 0.58rem 1.05rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--brand-blue-hover);
+    border-color: var(--brand-blue-hover);
+    color: #ffffff;
+}
+
+.btn-full {
+    width: 100%;
+}
+
+.backup-download-box {
+    padding: 0.95rem;
+    background: var(--bg-elevated);
+    border: 1px solid rgba(9, 154, 217, 0.42);
+    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.backup-form {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+}
+
+.form-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.38rem;
+}
+
+.form-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-white);
+}
+
+.form-hint {
+    font-size: 0.74rem;
+    color: var(--text-muted);
+}
+
+.form-input {
+    width: 100%;
+    padding: 0.52rem 0.75rem;
+    background: var(--bg-elevated);
+    color: var(--text-white);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xs);
+    font-family: var(--font-mono);
+    font-size: 0.85rem;
+}
+
+.form-input:focus {
+    outline: none;
+    border-color: var(--brand-blue);
+}
+
+.file-input {
+    width: 100%;
+    padding: 0.65rem;
+    background: var(--bg-elevated);
+    color: var(--text-light);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+}
+
+.file-input::file-selector-button {
+    margin-right: 0.75rem;
+    padding: 0.36rem 0.72rem;
+    background: #273440;
+    color: var(--text-white);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xs);
+    font-family: inherit;
+    font-size: 0.79rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.file-input::file-selector-button:hover {
+    background: #314150;
+}
+
+.mode-options {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.55rem;
+}
+
+.mode-option {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.6rem;
+    padding: 0.7rem 0.85rem;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.mode-option:has(input:checked) {
+    border-color: rgba(9, 154, 217, 0.65);
+    background: rgba(9, 154, 217, 0.08);
+}
+
+.mode-option input[type="radio"] {
+    margin-top: 0.2rem;
+    accent-color: var(--brand-blue);
+    flex-shrink: 0;
+}
+
+.mode-option-title {
+    display: block;
+    font-size: 0.83rem;
+    font-weight: 600;
+    color: var(--text-white);
+}
+
+.mode-option-desc {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.backup-feedback {
+    margin-top: 0.85rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.83rem;
+    border: 1px solid var(--status-wait-border);
+    background: var(--status-wait-bg);
+    color: var(--status-wait-text);
+}
+
+.backup-feedback.is-ok {
+    border-color: var(--status-ok-border);
+    background: var(--status-ok-bg);
+    color: var(--status-ok-text);
+}
+
+.backup-feedback.is-err {
+    border-color: var(--status-warn-border);
+    background: var(--status-warn-bg);
+    color: var(--status-warn-text);
+}
+
+.safety-backup-box {
+    margin-top: 1rem;
+    padding: 0.85rem 0.95rem;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.safety-backup-title {
+    font-size: 0.81rem;
+    font-weight: 600;
+    color: var(--text-light);
+}
+
+.safety-backup-meta {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+/* ==========================================================================
    Points de Rupture Responsive (Tablette & Desktop)
    ========================================================================== */
 
@@ -911,6 +1158,10 @@ body {
     .config-row-full {
         grid-column: 1 / -1;
     }
+
+    .db-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
 }
 
 @media (min-width: 980px) {
@@ -935,6 +1186,11 @@ body {
 
     .help-layout {
         grid-template-columns: 1.35fr 1fr;
+        align-items: start;
+    }
+
+    .backup-layout {
+        grid-template-columns: 1fr 1fr;
         align-items: start;
     }
 }

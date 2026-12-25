@@ -1,7 +1,9 @@
 FROM php:8.3-apache
 
-# S'assurer qu'openssl est présent pour générer le certificat auto-signé destiné à la station Bresser
-RUN command -v openssl >/dev/null 2>&1 || (apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*)
+# S'assurer qu'openssl et sqlite3 sont présents dans l'image
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl sqlite3 \
+    && rm -rf /var/lib/apt/lists/*
 
 # Activation des modules Apache requis (rewrite, headers et ssl pour les stations Bresser WSLink HTTPS)
 RUN a2enmod rewrite headers ssl
@@ -37,16 +39,16 @@ RUN printf 'AliasMatch "(^|/)(weatherstation/updateweatherstation|data/upload)\\
     > /etc/apache2/conf-available/wslink-compat.conf \
     && a2enconf wslink-compat
 
-# Configuration PHP de production (aucun affichage d'erreur brut côté client, fuseau Europe/Paris)
-RUN printf "display_errors = Off\nlog_errors = On\ndate.timezone = Europe/Paris\nexpose_php = Off\n" \
+# Configuration PHP de production (fuseau Europe/Paris + taille d'upload confortable pour la restauration SQLite)
+RUN printf "display_errors = Off\nlog_errors = On\ndate.timezone = Europe/Paris\nexpose_php = Off\nupload_max_filesize = 128M\npost_max_size = 132M\nmemory_limit = 256M\n" \
     > /usr/local/etc/php/conf.d/meteo.ini
 
 # Copie des sources de l'application dans le DocumentRoot Apache
 COPY src/ /var/www/html/
 
-# Création de l'arborescence de stockage et attribution des droits à www-data
-RUN mkdir -p /var/www/html/data/history \
+# Création du répertoire de données SQLite et attribution des droits à www-data
+RUN mkdir -p /var/www/html/data \
     && chown -R www-data:www-data /var/www/html/data \
-    && chmod -R 775 /var/www/html/data
+    && chmod 775 /var/www/html/data
 
 EXPOSE 80 443

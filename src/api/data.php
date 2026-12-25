@@ -3,20 +3,20 @@
 declare(strict_types=1);
 
 /**
- * Endpoint JSON de lecture pour le tableau de bord météo.
+ * Endpoint JSON de lecture alimentant le tableau de bord météo depuis la base SQLite 3.
  *
  * Retourne :
- * - le dernier relevé connu (`current.json`)
+ * - le dernier relevé connu + moyenne vent/direction sur 10 minutes
  * - les agrégats Jour / Mois / Année (`periods.daily`, `periods.monthly`, `periods.yearly`)
  * - la rose des vents à 16 secteurs (`wind_rose`) pour la date sélectionnée
- * - les séries d'évolution (`evolution`) selon `?period=day|week|month` et `?date=YYYY-MM-DD`
- * - le dernier diagnostic de réception (`last_diagnostic.json`)
+ * - les séries d'évolution (`evolution_series`) selon `?period=day|week|month` et `?date=YYYY-MM-DD`
+ * - le dernier diagnostic de réception (`last_diagnostic`)
  */
 
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../db.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
@@ -50,215 +50,24 @@ if (!in_array($period, ['day', 'week', 'month'], true)) {
     $period = 'day';
 }
 
-/**
- * Lit un fichier d'historique journalier .jsonl et retourne la liste des relevés décodés.
- *
- * @return list<array<string, mixed>>
- */
-function lireFichierHistorique(string $dateIso): array
-{
-    $rows = [];
-    $file = HISTORY_DIR . '/' . $dateIso . '.jsonl';
-    if (!is_file($file)) {
-        return [];
-    }
-    $handle = @fopen($file, 'rb');
-    if ($handle === false) {
-        return [];
-    }
-    if (flock($handle, LOCK_SH)) {
-        while (($line = fgets($handle)) !== false) {
-            $trimmed = trim($line);
-            if ($trimmed === '') {
-                continue;
-            }
-            $row = json_decode($trimmed, true);
-            if (is_array($row) && isset($row['t'])) {
-                $rows[] = $row;
-            }
-        }
-        flock($handle, LOCK_UN);
-    }
-    fclose($handle);
-    return $rows;
+try {
+    $pdo = ouvrirBaseDeDonnees();
+} catch (Throwable) {
+    http_response_code(500);
+    echo json_encode([
+        'ok'    => false,
+        'error' => 'Impossible d\'ouvrir la base de données SQLite.',
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
 }
 
 /**
- * Recalcule un résumé journalier complet à partir des lignes d'historique JSONL si besoin.
- *
- * @param list<array<string, mixed>> $rows
- * @return array<string, mixed>|null
- */
-function calculerResumeDepuisHistorique(string $date, array $rows): ?array
-{
-    if ($rows === []) {
-        return null;
-    }
-
-    $stats = [
-        'date'          => $date,
-        'temp_min'      => null,
-        'temp_min_time' => null,
-        'temp_max'      => null,
-        'temp_max_time' => null,
-        'temp_sum'      => 0.0,
-        'temp_cnt'      => 0,
-        'hum_min'       => null,
-        'hum_max'       => null,
-        'hum_sum'       => 0.0,
-        'hum_cnt'       => 0,
-        'pres_min'      => null,
-        'pres_max'      => null,
-        'pres_sum'      => 0.0,
-        'pres_cnt'      => 0,
-        'dew_min'       => null,
-        'dew_max'       => null,
-        'chill_min'     => null,
-        'chill_max'     => null,
-        'heat_min'      => null,
-        'heat_max'      => null,
-        'wind_max'      => null,
-        'wind_avg_max'  => null,
-        'wind_sum'      => 0.0,
-        'wind_cnt'      => 0,
-        'gust_max'      => null,
-        'gust_max_time' => null,
-        'rain_total'    => 0.0,
-        'rain_rate_max' => 0.0,
-        'solar_max'     => null,
-        'sun_hours'     => 0.0,
-        'uv_max'        => null,
-        'et_total'      => null,
-        'in_temp_min'   => null,
-        'in_temp_max'   => null,
-        'in_hum_min'    => null,
-        'in_hum_max'    => null,
-        'in_dew_min'    => null,
-        'in_dew_max'    => null,
-        'in_heat_min'   => null,
-        'in_heat_max'   => null,
-        'samples_count' => count($rows),
-        'updated_at'    => null,
-    ];
-
-    foreach ($rows as $row) {
-        $ts = isset($row['t']) && is_numeric($row['t']) ? (int) $row['t'] : null;
-        $hm = $ts !== null ? date('H:i', $ts) : null;
-        if ($ts !== null) {
-            $stats['updated_at'] = $ts;
-        }
-
-        if (isset($row['temp']) && is_numeric($row['temp'])) {
-            $temp = (float) $row['temp'];
-            if ($stats['temp_min'] === null || $temp < $stats['temp_min']) {
-                $stats['temp_min'] = $temp;
-                $stats['temp_min_time'] = $hm;
-            }
-            if ($stats['temp_max'] === null || $temp > $stats['temp_max']) {
-                $stats['temp_max'] = $temp;
-                $stats['temp_max_time'] = $hm;
-            }
-            $stats['temp_sum'] += $temp;
-            $stats['temp_cnt']++;
-        }
-
-        if (isset($row['hum']) && is_numeric($row['hum'])) {
-            $hum = (float) $row['hum'];
-            if ($stats['hum_min'] === null || $hum < $stats['hum_min']) {
-                $stats['hum_min'] = $hum;
-            }
-            if ($stats['hum_max'] === null || $hum > $stats['hum_max']) {
-                $stats['hum_max'] = $hum;
-            }
-            $stats['hum_sum'] += $hum;
-            $stats['hum_cnt']++;
-        }
-
-        if (isset($row['pres']) && is_numeric($row['pres'])) {
-            $pres = (float) $row['pres'];
-            if ($stats['pres_min'] === null || $pres < $stats['pres_min']) {
-                $stats['pres_min'] = $pres;
-            }
-            if ($stats['pres_max'] === null || $pres > $stats['pres_max']) {
-                $stats['pres_max'] = $pres;
-            }
-            $stats['pres_sum'] += $pres;
-            $stats['pres_cnt']++;
-        }
-
-        if (isset($row['dew']) && is_numeric($row['dew'])) {
-            $dew = (float) $row['dew'];
-            $stats['dew_min'] = $stats['dew_min'] === null ? $dew : min($stats['dew_min'], $dew);
-            $stats['dew_max'] = $stats['dew_max'] === null ? $dew : max($stats['dew_max'], $dew);
-        }
-
-        if (isset($row['wind']) && is_numeric($row['wind'])) {
-            $wind = (float) $row['wind'];
-            $stats['wind_max'] = $stats['wind_max'] === null ? $wind : max($stats['wind_max'], $wind);
-            $stats['wind_sum'] += $wind;
-            $stats['wind_cnt']++;
-        }
-
-        $gustCandidate = isset($row['gust']) && is_numeric($row['gust'])
-            ? (float) $row['gust']
-            : (isset($row['wind']) && is_numeric($row['wind']) ? (float) $row['wind'] : null);
-        if ($gustCandidate !== null && ($stats['gust_max'] === null || $gustCandidate > $stats['gust_max'])) {
-            $stats['gust_max'] = $gustCandidate;
-            $stats['gust_max_time'] = $hm;
-        }
-
-        if (isset($row['rain']) && is_numeric($row['rain'])) {
-            $rain = (float) $row['rain'];
-            if ($rain > $stats['rain_total']) {
-                $stats['rain_total'] = round($rain, 2);
-            }
-        }
-
-        if (isset($row['rr']) && is_numeric($row['rr'])) {
-            $rr = (float) $row['rr'];
-            if ($rr > $stats['rain_rate_max']) {
-                $stats['rain_rate_max'] = round($rr, 2);
-            }
-        }
-
-        if (isset($row['sol']) && is_numeric($row['sol'])) {
-            $sol = (float) $row['sol'];
-            $stats['solar_max'] = $stats['solar_max'] === null ? $sol : max($stats['solar_max'], $sol);
-        }
-
-        if (isset($row['uv']) && is_numeric($row['uv'])) {
-            $uv = (float) $row['uv'];
-            $stats['uv_max'] = $stats['uv_max'] === null ? $uv : max($stats['uv_max'], $uv);
-        }
-
-        if (isset($row['in_t']) && is_numeric($row['in_t'])) {
-            $inT = (float) $row['in_t'];
-            $stats['in_temp_min'] = $stats['in_temp_min'] === null ? $inT : min($stats['in_temp_min'], $inT);
-            $stats['in_temp_max'] = $stats['in_temp_max'] === null ? $inT : max($stats['in_temp_max'], $inT);
-        }
-
-        if (isset($row['in_h']) && is_numeric($row['in_h'])) {
-            $inH = (float) $row['in_h'];
-            $stats['in_hum_min'] = $stats['in_hum_min'] === null ? $inH : min($stats['in_hum_min'], $inH);
-            $stats['in_hum_max'] = $stats['in_hum_max'] === null ? $inH : max($stats['in_hum_max'], $inH);
-        }
-    }
-
-    if ($stats['chill_min'] === null && $stats['temp_min'] !== null) {
-        $stats['chill_min'] = $stats['temp_min'];
-        $stats['chill_max'] = $stats['temp_max'];
-    }
-
-    return $stats;
-}
-
-/**
- * Agrège une liste de résumés journaliers pour obtenir les extrêmes et cumuls (Jour / Mois / Année).
+ * Agrège une liste de lignes `daily_stats` pour obtenir les extrêmes et cumuls (Jour / Mois / Année).
  *
  * @param list<array<string, mixed>> $dayEntries
  * @return array<string, mixed>
  */
-function agregerPeriode(array $dayEntries): array
+function agregerPeriodeSqlite(array $dayEntries): array
 {
     $agg = [
         'temp_min'      => null,
@@ -311,8 +120,8 @@ function agregerPeriode(array $dayEntries): array
 
     foreach ($dayEntries as $d) {
         foreach ($minMaxPairs as $p) {
-            $minVal = isset($d[$p . '_min']) && is_numeric($d[$p . '_min']) ? (float) $d[$p . '_min'] : null;
-            $maxVal = isset($d[$p . '_max']) && is_numeric($d[$p . '_max']) ? (float) $d[$p . '_max'] : null;
+            $minVal = $d[$p . '_min'] !== null ? (float) $d[$p . '_min'] : null;
+            $maxVal = $d[$p . '_max'] !== null ? (float) $d[$p . '_max'] : null;
             if ($minVal !== null) {
                 $agg[$p . '_min'] = $agg[$p . '_min'] === null ? $minVal : min($agg[$p . '_min'], $minVal);
             }
@@ -321,49 +130,47 @@ function agregerPeriode(array $dayEntries): array
             }
         }
 
-        if (isset($d['rain_total']) && is_numeric($d['rain_total'])) {
+        if ($d['rain_total'] !== null) {
             $r = (float) $d['rain_total'];
             $agg['rain_total'] = round(((float) $agg['rain_total']) + $r, 2);
             $agg['rain_day_max'] = $agg['rain_day_max'] === null ? $r : max($agg['rain_day_max'], $r);
         }
 
-        $rateVal = isset($d['rain_rate_max']) && is_numeric($d['rain_rate_max']) ? (float) $d['rain_rate_max'] : 0.0;
+        $rateVal = $d['rain_rate_max'] !== null ? (float) $d['rain_rate_max'] : 0.0;
         $agg['rain_rate_max'] = $agg['rain_rate_max'] === null ? $rateVal : max($agg['rain_rate_max'], $rateVal);
 
-        if (isset($d['solar_max']) && is_numeric($d['solar_max'])) {
+        if ($d['solar_max'] !== null) {
             $hasSolar = true;
             $s = (float) $d['solar_max'];
             $agg['solar_max'] = $agg['solar_max'] === null ? $s : max($agg['solar_max'], $s);
         }
-        if (isset($d['sun_hours']) && is_numeric($d['sun_hours'])) {
+        if ($d['sun_hours'] !== null) {
             $agg['sun_hours'] = round(((float) $agg['sun_hours']) + (float) $d['sun_hours'], 1);
         }
 
-        if (isset($d['et_total']) && is_numeric($d['et_total'])) {
+        if ($d['et_total'] !== null) {
             $hasEt = true;
             $et = (float) $d['et_total'];
             $agg['et_total'] = round(((float) ($agg['et_total'] ?? 0.0)) + $et, 2);
             $agg['et_day_max'] = $agg['et_day_max'] === null ? $et : max($agg['et_day_max'], $et);
         }
 
-        if (isset($d['uv_max']) && is_numeric($d['uv_max'])) {
+        if ($d['uv_max'] !== null) {
             $u = (float) $d['uv_max'];
             $agg['uv_max'] = $agg['uv_max'] === null ? $u : max($agg['uv_max'], $u);
         }
 
-        if (isset($d['wind_max']) && is_numeric($d['wind_max'])) {
+        if ($d['wind_max'] !== null) {
             $w = (float) $d['wind_max'];
             $agg['wind_max'] = $agg['wind_max'] === null ? $w : max($agg['wind_max'], $w);
         }
 
-        $wAvg = isset($d['wind_avg_max']) && is_numeric($d['wind_avg_max'])
-            ? (float) $d['wind_avg_max']
-            : (isset($d['wind_max']) && is_numeric($d['wind_max']) ? (float) $d['wind_max'] : null);
+        $wAvg = $d['wind_avg_max'] !== null ? (float) $d['wind_avg_max'] : ($d['wind_max'] !== null ? (float) $d['wind_max'] : null);
         if ($wAvg !== null) {
             $agg['wind_avg_max'] = $agg['wind_avg_max'] === null ? $wAvg : max($agg['wind_avg_max'], $wAvg);
         }
 
-        if (isset($d['gust_max']) && is_numeric($d['gust_max'])) {
+        if ($d['gust_max'] !== null) {
             $g = (float) $d['gust_max'];
             $agg['gust_max'] = $agg['gust_max'] === null ? $g : max($agg['gust_max'], $g);
         }
@@ -380,165 +187,191 @@ function agregerPeriode(array $dayEntries): array
     return $agg;
 }
 
-/**
- * Calcule la rose des vents sur 16 secteurs cardinaux à partir d'une liste de relevés.
- *
- * @param list<array<string, mixed>> $rows
- * @return array{distribution_pct: list<float>, avg_speed_kmh: list<float>, samples: int}
- */
-function calculerRoseDesVents(array $rows): array
-{
-    $counts = array_fill(0, 16, 0);
-    $speedSums = array_fill(0, 16, 0.0);
-    $speedCounts = array_fill(0, 16, 0);
-    $totalDirectional = 0;
+// 1. Dernier relevé reçu + calcul de la moyenne vent/direction sur les 10 dernières minutes
+$current = null;
+$lastRowStmt = $pdo->query('SELECT * FROM readings ORDER BY timestamp DESC LIMIT 1');
+$lastRow = $lastRowStmt ? $lastRowStmt->fetch() : false;
 
-    foreach ($rows as $row) {
-        if (!isset($row['dir']) || !is_numeric($row['dir'])) {
-            continue;
+if (is_array($lastRow)) {
+    $lastTs = (int) $lastRow['timestamp'];
+
+    // Calcul sur 10 minutes glissantes (vitesse moyenne + direction circulaire moyenne)
+    $w10Stmt = $pdo->prepare('SELECT wind, dir FROM readings WHERE timestamp >= :cutoff ORDER BY timestamp ASC');
+    $w10Stmt->execute([':cutoff' => $lastTs - 600]);
+    $w10Rows = $w10Stmt->fetchAll();
+
+    $winds = [];
+    $sinSum = 0.0;
+    $cosSum = 0.0;
+    $dirCount = 0;
+    foreach ($w10Rows as $wr) {
+        $w = $wr['wind'] !== null ? (float) $wr['wind'] : null;
+        if ($w !== null) {
+            $winds[] = $w;
         }
-        $deg = fmod(((float) $row['dir']) + 360.0, 360.0);
-        $sector = ((int) round($deg / 22.5)) % 16;
-        $wind = isset($row['wind']) && is_numeric($row['wind']) ? (float) $row['wind'] : 0.0;
-
-        $counts[$sector]++;
-        $totalDirectional++;
-        $speedSums[$sector] += $wind;
-        $speedCounts[$sector]++;
+        if ($wr['dir'] !== null && ($w === null || $w > 0.0)) {
+            $rad = deg2rad((float) $wr['dir']);
+            $sinSum += sin($rad);
+            $cosSum += cos($rad);
+            $dirCount++;
+        }
     }
 
-    $distPct = [];
-    $avgSpeed = [];
-    for ($i = 0; $i < 16; $i++) {
-        $distPct[$i] = $totalDirectional > 0 ? round(($counts[$i] / $totalDirectional) * 100.0, 1) : 0.0;
-        $avgSpeed[$i] = $speedCounts[$i] > 0 ? round($speedSums[$i] / $speedCounts[$i], 1) : 0.0;
+    $windAvg = $winds !== [] ? round(array_sum($winds) / count($winds), 1) : ($lastRow['wind'] !== null ? (float) $lastRow['wind'] : null);
+    $dirAvg = $lastRow['dir'] !== null ? (int) $lastRow['dir'] : null;
+    if ($dirCount > 0 && (abs($sinSum) > 1e-6 || abs($cosSum) > 1e-6)) {
+        $deg = rad2deg(atan2($sinSum / $dirCount, $cosSum / $dirCount));
+        $dirAvg = (((int) round($deg)) % 360 + 360) % 360;
     }
 
-    return [
-        'distribution_pct' => $distPct,
-        'avg_speed_kmh'    => $avgSpeed,
-        'samples'          => $totalDirectional,
+    $current = [
+        'timestamp'   => $lastTs,
+        'iso_time'    => date('c', $lastTs),
+        'date'        => (string) $lastRow['date_local'],
+        'time'        => date('H:i:s', $lastTs),
+        'station_id'  => $lastRow['station_id'],
+        'temp'        => $lastRow['temp'] !== null ? (float) $lastRow['temp'] : null,
+        'hum'         => $lastRow['hum'] !== null ? (float) $lastRow['hum'] : null,
+        'pres'        => $lastRow['pres'] !== null ? (float) $lastRow['pres'] : null,
+        'wind'        => $lastRow['wind'] !== null ? (float) $lastRow['wind'] : null,
+        'wind_avg'    => $windAvg,
+        'gust'        => $lastRow['gust'] !== null ? (float) $lastRow['gust'] : null,
+        'dir'         => $lastRow['dir'] !== null ? (int) $lastRow['dir'] : null,
+        'dir_avg'     => $dirAvg,
+        'rain_daily'  => $lastRow['rain_daily'] !== null ? (float) $lastRow['rain_daily'] : null,
+        'rain_rate'   => $lastRow['rain_rate'] !== null ? (float) $lastRow['rain_rate'] : null,
+        'dew'         => $lastRow['dew'] !== null ? (float) $lastRow['dew'] : null,
+        'chill'       => $lastRow['chill'] !== null ? (float) $lastRow['chill'] : null,
+        'heat'        => $lastRow['heat'] !== null ? (float) $lastRow['heat'] : null,
+        'indoor_temp' => $lastRow['indoor_temp'] !== null ? (float) $lastRow['indoor_temp'] : null,
+        'indoor_hum'  => $lastRow['indoor_hum'] !== null ? (float) $lastRow['indoor_hum'] : null,
+        'indoor_dew'  => $lastRow['indoor_dew'] !== null ? (float) $lastRow['indoor_dew'] : null,
+        'indoor_heat' => $lastRow['indoor_heat'] !== null ? (float) $lastRow['indoor_heat'] : null,
+        'uv'          => $lastRow['uv'] !== null ? (float) $lastRow['uv'] : null,
+        'solar'       => $lastRow['solar'] !== null ? (float) $lastRow['solar'] : null,
+        'et'          => $lastRow['et'] !== null ? (float) $lastRow['et'] : null,
     ];
 }
 
-// 1. Lecture de current.json
-$current = null;
-if (is_file(CURRENT_FILE)) {
-    $rawCurrent = @file_get_contents(CURRENT_FILE);
-    if (is_string($rawCurrent) && $rawCurrent !== '') {
-        $decoded = json_decode($rawCurrent, true);
-        if (is_array($decoded)) {
-            $current = $decoded;
-        }
-    }
-}
-
-// 2. Lecture de l'historique journalier de la date demandée
-$history = lireFichierHistorique($requestedDate);
-
-// 3. Lecture de daily_summary.json et construction de la carte des jours connus
-/** @var array<string, array<string, mixed>> $daysMap */
-$daysMap = [];
-if (is_file(DAILY_SUMMARY_FILE)) {
-    $rawSummary = @file_get_contents(DAILY_SUMMARY_FILE);
-    if (is_string($rawSummary) && $rawSummary !== '') {
-        $decodedSummary = json_decode($rawSummary, true);
-        if (is_array($decodedSummary)) {
-            if (isset($decodedSummary['days']) && is_array($decodedSummary['days'])) {
-                $daysMap = $decodedSummary['days'];
-            } elseif (isset($decodedSummary['date']) && is_string($decodedSummary['date'])) {
-                $copy = $decodedSummary;
-                unset($copy['days']);
-                $daysMap[$decodedSummary['date']] = $copy;
-            }
-        }
-    }
-}
-
-if (!isset($daysMap[$requestedDate]) && $history !== []) {
-    $computed = calculerResumeDepuisHistorique($requestedDate, $history);
-    if ($computed !== null) {
-        $daysMap[$requestedDate] = $computed;
-    }
-}
-
-$todaySummary = $daysMap[$todayDate] ?? null;
-$selectedSummary = $daysMap[$requestedDate] ?? null;
-
-// 4. Calcul des agrégats Jour / Mois / Année pour la date du jour (utilisés par les jauges Actuel, Vent, Intérieur)
+// 2. Agrégats Jour / Mois / Année depuis la table indexée `daily_stats`
 $currentYearMonth = substr($todayDate, 0, 7);
 $currentYear = substr($todayDate, 0, 4);
 
-$todayList = $todaySummary !== null ? [$todaySummary] : [];
+$yearStatsStmt = $pdo->prepare('SELECT * FROM daily_stats WHERE date_local LIKE :y ORDER BY date_local ASC');
+$yearStatsStmt->execute([':y' => $currentYear . '-%']);
+$yearRows = $yearStatsStmt->fetchAll();
+
+$todayList = [];
 $monthList = [];
-$yearList = [];
-foreach ($daysMap as $dKey => $dVal) {
-    if (!is_array($dVal)) {
-        continue;
+foreach ($yearRows as $dr) {
+    if ($dr['date_local'] === $todayDate) {
+        $todayList[] = $dr;
     }
-    if (str_starts_with((string) $dKey, $currentYear)) {
-        $yearList[] = $dVal;
-    }
-    if (str_starts_with((string) $dKey, $currentYearMonth)) {
-        $monthList[] = $dVal;
+    if (str_starts_with((string) $dr['date_local'], $currentYearMonth)) {
+        $monthList[] = $dr;
     }
 }
 
+$todaySummary = $todayList[0] ?? null;
+
+$selSumStmt = $pdo->prepare('SELECT * FROM daily_stats WHERE date_local = :d LIMIT 1');
+$selSumStmt->execute([':d' => $requestedDate]);
+$selectedSummary = $selSumStmt->fetch() ?: null;
+
 $periods = [
-    'daily'   => agregerPeriode($todayList),
-    'monthly' => agregerPeriode($monthList),
-    'yearly'  => agregerPeriode($yearList),
+    'daily'   => agregerPeriodeSqlite($todayList),
+    'monthly' => agregerPeriodeSqlite($monthList),
+    'yearly'  => agregerPeriodeSqlite($yearRows),
 ];
 
-// 5. Rose des vents (sur la journée sélectionnée)
-$windRose = calculerRoseDesVents($history);
+// 3. Relevés de la journée sélectionnée (pour l'historique compact, la rose des vents et l'évolution Jour)
+$dayReadingsStmt = $pdo->prepare(
+    'SELECT timestamp AS t, temp, hum, pres, wind, gust, dir, rain_daily AS rain, dew
+     FROM readings
+     WHERE date_local = :d
+     ORDER BY timestamp ASC'
+);
+$dayReadingsStmt->execute([':d' => $requestedDate]);
+$rawDayRows = $dayReadingsStmt->fetchAll();
 
-// 6. Construction des séries pour l'onglet Évolution (day / week / month)
+$history = [];
+$sectorCounts = array_fill(0, 16, 0);
+$sectorSpeedSums = array_fill(0, 16, 0.0);
+$sectorSpeedCounts = array_fill(0, 16, 0);
+$totalDirectional = 0;
+
+foreach ($rawDayRows as $r) {
+    $entry = [
+        't'    => (int) $r['t'],
+        'temp' => $r['temp'] !== null ? (float) $r['temp'] : null,
+        'hum'  => $r['hum'] !== null ? (float) $r['hum'] : null,
+        'pres' => $r['pres'] !== null ? (float) $r['pres'] : null,
+        'wind' => $r['wind'] !== null ? (float) $r['wind'] : null,
+        'gust' => $r['gust'] !== null ? (float) $r['gust'] : null,
+        'dir'  => $r['dir'] !== null ? (int) $r['dir'] : null,
+        'rain' => $r['rain'] !== null ? (float) $r['rain'] : null,
+        'dew'  => $r['dew'] !== null ? (float) $r['dew'] : null,
+    ];
+    $history[] = $entry;
+
+    if ($entry['dir'] !== null) {
+        $deg = fmod(((float) $entry['dir']) + 360.0, 360.0);
+        $sec = ((int) round($deg / 22.5)) % 16;
+        $w = $entry['wind'] ?? 0.0;
+        $sectorCounts[$sec]++;
+        $totalDirectional++;
+        $sectorSpeedSums[$sec] += $w;
+        $sectorSpeedCounts[$sec]++;
+    }
+}
+
+$distPct = [];
+$avgSpeedBySector = [];
+for ($i = 0; $i < 16; $i++) {
+    $distPct[$i] = $totalDirectional > 0 ? round(($sectorCounts[$i] / $totalDirectional) * 100.0, 1) : 0.0;
+    $avgSpeedBySector[$i] = $sectorSpeedCounts[$i] > 0 ? round($sectorSpeedSums[$i] / $sectorSpeedCounts[$i], 1) : 0.0;
+}
+
+$windRose = [
+    'distribution_pct' => $distPct,
+    'avg_speed_kmh'    => $avgSpeedBySector,
+    'samples'          => $totalDirectional,
+];
+
+// 4. Construction des séries d'évolution (day / week / month)
 $evolutionSeries = [];
 if ($period === 'day') {
-    // Regroupement horaire 00h..23h (ou points fins s'il n'y a qu'une seule heure enregistrée)
     $buckets = [];
     foreach ($history as $row) {
-        $ts = (int) $row['t'];
-        $hourKey = date('H:00', $ts);
+        $hourKey = date('H:00', $row['t']);
         if (!isset($buckets[$hourKey])) {
-            $buckets[$hourKey] = [
-                'label' => $hourKey,
-                'temps' => [],
-                'hums'  => [],
-                'press' => [],
-                'winds' => [],
-                'gusts' => [],
-                'rain'  => null,
-            ];
+            $buckets[$hourKey] = ['label' => $hourKey, 'temps' => [], 'hums' => [], 'press' => [], 'winds' => [], 'gusts' => [], 'rain' => null];
         }
-        if (isset($row['temp']) && is_numeric($row['temp'])) {
-            $buckets[$hourKey]['temps'][] = (float) $row['temp'];
+        if ($row['temp'] !== null) {
+            $buckets[$hourKey]['temps'][] = $row['temp'];
         }
-        if (isset($row['hum']) && is_numeric($row['hum'])) {
-            $buckets[$hourKey]['hums'][] = (float) $row['hum'];
+        if ($row['hum'] !== null) {
+            $buckets[$hourKey]['hums'][] = $row['hum'];
         }
-        if (isset($row['pres']) && is_numeric($row['pres'])) {
-            $buckets[$hourKey]['press'][] = (float) $row['pres'];
+        if ($row['pres'] !== null) {
+            $buckets[$hourKey]['press'][] = $row['pres'];
         }
-        if (isset($row['wind']) && is_numeric($row['wind'])) {
-            $buckets[$hourKey]['winds'][] = (float) $row['wind'];
+        if ($row['wind'] !== null) {
+            $buckets[$hourKey]['winds'][] = $row['wind'];
         }
-        if (isset($row['gust']) && is_numeric($row['gust'])) {
-            $buckets[$hourKey]['gusts'][] = (float) $row['gust'];
+        if ($row['gust'] !== null) {
+            $buckets[$hourKey]['gusts'][] = $row['gust'];
         }
-        if (isset($row['rain']) && is_numeric($row['rain'])) {
-            $r = (float) $row['rain'];
-            $buckets[$hourKey]['rain'] = $buckets[$hourKey]['rain'] === null ? $r : max($buckets[$hourKey]['rain'], $r);
+        if ($row['rain'] !== null) {
+            $buckets[$hourKey]['rain'] = $buckets[$hourKey]['rain'] === null ? $row['rain'] : max($buckets[$hourKey]['rain'], $row['rain']);
         }
     }
 
-    // Si tous les relevés sont concentrés dans moins de 3 heures, utiliser des tranches fines (5 min puis 1 min) pour tracer la courbe dès les premières minutes
     if (count($buckets) <= 2 && count($history) > 1) {
         foreach ([5, 1, 0] as $granularityMin) {
             $buckets = [];
             foreach ($history as $row) {
-                $ts = (int) $row['t'];
+                $ts = $row['t'];
                 if ($granularityMin > 0) {
                     $slotMin = (int) (floor(((int) date('i', $ts)) / $granularityMin) * $granularityMin);
                     $slotKey = date('H:', $ts) . str_pad((string) $slotMin, 2, '0', STR_PAD_LEFT);
@@ -546,34 +379,25 @@ if ($period === 'day') {
                     $slotKey = date('H:i:s', $ts);
                 }
                 if (!isset($buckets[$slotKey])) {
-                    $buckets[$slotKey] = [
-                        'label' => $slotKey,
-                        'temps' => [],
-                        'hums'  => [],
-                        'press' => [],
-                        'winds' => [],
-                        'gusts' => [],
-                        'rain'  => null,
-                    ];
+                    $buckets[$slotKey] = ['label' => $slotKey, 'temps' => [], 'hums' => [], 'press' => [], 'winds' => [], 'gusts' => [], 'rain' => null];
                 }
-                if (isset($row['temp']) && is_numeric($row['temp'])) {
-                    $buckets[$slotKey]['temps'][] = (float) $row['temp'];
+                if ($row['temp'] !== null) {
+                    $buckets[$slotKey]['temps'][] = $row['temp'];
                 }
-                if (isset($row['hum']) && is_numeric($row['hum'])) {
-                    $buckets[$slotKey]['hums'][] = (float) $row['hum'];
+                if ($row['hum'] !== null) {
+                    $buckets[$slotKey]['hums'][] = $row['hum'];
                 }
-                if (isset($row['pres']) && is_numeric($row['pres'])) {
-                    $buckets[$slotKey]['press'][] = (float) $row['pres'];
+                if ($row['pres'] !== null) {
+                    $buckets[$slotKey]['press'][] = $row['pres'];
                 }
-                if (isset($row['wind']) && is_numeric($row['wind'])) {
-                    $buckets[$slotKey]['winds'][] = (float) $row['wind'];
+                if ($row['wind'] !== null) {
+                    $buckets[$slotKey]['winds'][] = $row['wind'];
                 }
-                if (isset($row['gust']) && is_numeric($row['gust'])) {
-                    $buckets[$slotKey]['gusts'][] = (float) $row['gust'];
+                if ($row['gust'] !== null) {
+                    $buckets[$slotKey]['gusts'][] = $row['gust'];
                 }
-                if (isset($row['rain']) && is_numeric($row['rain'])) {
-                    $r = (float) $row['rain'];
-                    $buckets[$slotKey]['rain'] = $buckets[$slotKey]['rain'] === null ? $r : max($buckets[$slotKey]['rain'], $r);
+                if ($row['rain'] !== null) {
+                    $buckets[$slotKey]['rain'] = $buckets[$slotKey]['rain'] === null ? $row['rain'] : max($buckets[$slotKey]['rain'], $row['rain']);
                 }
             }
             if (count($buckets) >= 3) {
@@ -606,7 +430,6 @@ if ($period === 'day') {
         ];
     }
 } else {
-    // Semaine (7 jours glissants jusqu'à $requestedDate) ou Mois (tous les jours du mois de $requestedDate)
     $targetDates = [];
     if ($period === 'week') {
         for ($i = 6; $i >= 0; $i--) {
@@ -623,99 +446,89 @@ if ($period === 'day') {
         }
     }
 
-    foreach ($targetDates as $dIso) {
-        $dStat = $daysMap[$dIso] ?? null;
-        if ($dStat === null) {
-            $dRows = lireFichierHistorique($dIso);
-            if ($dRows !== []) {
-                $dStat = calculerResumeDepuisHistorique($dIso, $dRows);
-            }
+    if ($targetDates !== []) {
+        $minDate = min($targetDates);
+        $maxDate = max($targetDates);
+        $rangeStmt = $pdo->prepare('SELECT * FROM daily_stats WHERE date_local >= :dmin AND date_local <= :dmax');
+        $rangeStmt->execute([':dmin' => $minDate, ':dmax' => $maxDate]);
+        $rangeMap = [];
+        foreach ($rangeStmt->fetchAll() as $sr) {
+            $rangeMap[(string) $sr['date_local']] = $sr;
         }
 
-        $shortLabel = substr($dIso, 8, 2) . '/' . substr($dIso, 5, 2);
-        if ($dStat === null) {
+        foreach ($targetDates as $dIso) {
+            $shortLabel = substr($dIso, 8, 2) . '/' . substr($dIso, 5, 2);
+            $dStat = $rangeMap[$dIso] ?? null;
+            if ($dStat === null) {
+                $evolutionSeries[] = [
+                    'label'    => $shortLabel,
+                    'temp_min' => null,
+                    'temp_avg' => null,
+                    'temp_max' => null,
+                    'hum_min'  => null,
+                    'hum_avg'  => null,
+                    'hum_max'  => null,
+                    'pres_min' => null,
+                    'pres_avg' => null,
+                    'pres_max' => null,
+                    'wind_avg' => null,
+                    'gust_max' => null,
+                    'rain'     => null,
+                ];
+                continue;
+            }
+
+            $tMin = $dStat['temp_min'] !== null ? (float) $dStat['temp_min'] : null;
+            $tMax = $dStat['temp_max'] !== null ? (float) $dStat['temp_max'] : null;
+            $tAvg = ((int) $dStat['temp_cnt'] > 0)
+                ? round(((float) $dStat['temp_sum']) / ((int) $dStat['temp_cnt']), 1)
+                : (($tMin !== null && $tMax !== null) ? round(($tMin + $tMax) / 2.0, 1) : null);
+
+            $hMin = $dStat['hum_min'] !== null ? (float) $dStat['hum_min'] : null;
+            $hMax = $dStat['hum_max'] !== null ? (float) $dStat['hum_max'] : null;
+            $hAvg = ((int) $dStat['hum_cnt'] > 0)
+                ? round(((float) $dStat['hum_sum']) / ((int) $dStat['hum_cnt']), 1)
+                : (($hMin !== null && $hMax !== null) ? round(($hMin + $hMax) / 2.0, 1) : null);
+
+            $pMin = $dStat['pres_min'] !== null ? (float) $dStat['pres_min'] : null;
+            $pMax = $dStat['pres_max'] !== null ? (float) $dStat['pres_max'] : null;
+            $pAvg = ((int) $dStat['pres_cnt'] > 0)
+                ? round(((float) $dStat['pres_sum']) / ((int) $dStat['pres_cnt']), 1)
+                : (($pMin !== null && $pMax !== null) ? round(($pMin + $pMax) / 2.0, 1) : null);
+
+            $wAvg = ((int) $dStat['wind_cnt'] > 0)
+                ? round(((float) $dStat['wind_sum']) / ((int) $dStat['wind_cnt']), 1)
+                : ($dStat['wind_max'] !== null ? (float) $dStat['wind_max'] : null);
+
             $evolutionSeries[] = [
                 'label'    => $shortLabel,
-                'temp_min' => null,
-                'temp_avg' => null,
-                'temp_max' => null,
-                'hum_min'  => null,
-                'hum_avg'  => null,
-                'hum_max'  => null,
-                'pres_min' => null,
-                'pres_avg' => null,
-                'pres_max' => null,
-                'wind_avg' => null,
-                'gust_max' => null,
-                'rain'     => null,
+                'temp_min' => $tMin,
+                'temp_avg' => $tAvg,
+                'temp_max' => $tMax,
+                'hum_min'  => $hMin,
+                'hum_avg'  => $hAvg,
+                'hum_max'  => $hMax,
+                'pres_min' => $pMin,
+                'pres_avg' => $pAvg,
+                'pres_max' => $pMax,
+                'wind_avg' => $wAvg,
+                'gust_max' => $dStat['gust_max'] !== null ? (float) $dStat['gust_max'] : null,
+                'rain'     => $dStat['rain_total'] !== null ? (float) $dStat['rain_total'] : 0.0,
             ];
-            continue;
         }
-
-        $tMin = isset($dStat['temp_min']) && is_numeric($dStat['temp_min']) ? (float) $dStat['temp_min'] : null;
-        $tMax = isset($dStat['temp_max']) && is_numeric($dStat['temp_max']) ? (float) $dStat['temp_max'] : null;
-        $tAvg = (!empty($dStat['temp_cnt']) && isset($dStat['temp_sum']))
-            ? round(((float) $dStat['temp_sum']) / ((int) $dStat['temp_cnt']), 1)
-            : (($tMin !== null && $tMax !== null) ? round(($tMin + $tMax) / 2.0, 1) : null);
-
-        $hMin = isset($dStat['hum_min']) && is_numeric($dStat['hum_min']) ? (float) $dStat['hum_min'] : null;
-        $hMax = isset($dStat['hum_max']) && is_numeric($dStat['hum_max']) ? (float) $dStat['hum_max'] : null;
-        $hAvg = (!empty($dStat['hum_cnt']) && isset($dStat['hum_sum']))
-            ? round(((float) $dStat['hum_sum']) / ((int) $dStat['hum_cnt']), 1)
-            : (($hMin !== null && $hMax !== null) ? round(($hMin + $hMax) / 2.0, 1) : null);
-
-        $pMin = isset($dStat['pres_min']) && is_numeric($dStat['pres_min']) ? (float) $dStat['pres_min'] : null;
-        $pMax = isset($dStat['pres_max']) && is_numeric($dStat['pres_max']) ? (float) $dStat['pres_max'] : null;
-        $pAvg = (!empty($dStat['pres_cnt']) && isset($dStat['pres_sum']))
-            ? round(((float) $dStat['pres_sum']) / ((int) $dStat['pres_cnt']), 1)
-            : (($pMin !== null && $pMax !== null) ? round(($pMin + $pMax) / 2.0, 1) : null);
-
-        $wAvg = (!empty($dStat['wind_cnt']) && isset($dStat['wind_sum']))
-            ? round(((float) $dStat['wind_sum']) / ((int) $dStat['wind_cnt']), 1)
-            : (isset($dStat['wind_max']) && is_numeric($dStat['wind_max']) ? (float) $dStat['wind_max'] : null);
-
-        $evolutionSeries[] = [
-            'label'    => $shortLabel,
-            'temp_min' => $tMin,
-            'temp_avg' => $tAvg,
-            'temp_max' => $tMax,
-            'hum_min'  => $hMin,
-            'hum_avg'  => $hAvg,
-            'hum_max'  => $hMax,
-            'pres_min' => $pMin,
-            'pres_avg' => $pAvg,
-            'pres_max' => $pMax,
-            'wind_avg' => $wAvg,
-            'gust_max' => isset($dStat['gust_max']) && is_numeric($dStat['gust_max']) ? (float) $dStat['gust_max'] : null,
-            'rain'     => isset($dStat['rain_total']) && is_numeric($dStat['rain_total']) ? (float) $dStat['rain_total'] : 0.0,
-        ];
     }
 }
 
-// 7. Liste des dates disponibles dans history/
-$availableDates = [];
-if (is_dir(HISTORY_DIR)) {
-    $files = glob(HISTORY_DIR . '/*.jsonl');
-    if (is_array($files)) {
-        foreach ($files as $file) {
-            $name = basename($file, '.jsonl');
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $name) === 1) {
-                $availableDates[] = $name;
-            }
-        }
-        sort($availableDates);
-    }
-}
+// 5. Liste des dates disponibles & diagnostic
+$availStmt = $pdo->query('SELECT date_local FROM daily_stats ORDER BY date_local ASC');
+$availableDates = $availStmt ? $availStmt->fetchAll(PDO::FETCH_COLUMN) : [];
 
-// 8. Lecture du dernier diagnostic de réception (si disponible)
 $lastDiagnostic = null;
-if (defined('DIAGNOSTIC_FILE') && is_file(DIAGNOSTIC_FILE)) {
-    $rawDiag = @file_get_contents(DIAGNOSTIC_FILE);
-    if (is_string($rawDiag) && $rawDiag !== '') {
-        $decodedDiag = json_decode($rawDiag, true);
-        if (is_array($decodedDiag)) {
-            $lastDiagnostic = $decodedDiag;
-        }
+$rawDiag = lireMeta($pdo, 'last_diagnostic');
+if ($rawDiag !== null && $rawDiag !== '') {
+    $decodedDiag = json_decode($rawDiag, true);
+    if (is_array($decodedDiag)) {
+        $lastDiagnostic = $decodedDiag;
     }
 }
 

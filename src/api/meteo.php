@@ -4,30 +4,29 @@ declare(strict_types=1);
 
 /**
  * Endpoint d'ingestion météo pour station Bresser via WSLink (protocoles WSLink natif & Wunderground GET/POST)
- * et compatibilité optionnelle Ecowitt (POST).
+ * et compatibilité optionnelle Ecowitt (POST), avec stockage transactionnel dans SQLite 3.
  *
  * Répond systématiquement HTTP 200 avec le corps exact "success" en cas de requête valide.
  */
 
-// Les stations Bresser ferment souvent la connexion TCP dès l'envoi de la requête sans attendre la réponse :
-// continuer l'exécution jusqu'au bout pour ne jamais interrompre l'écriture des fichiers JSON.
+// Continuer l'exécution même si la station Bresser ferme la socket TCP immédiatement après l'envoi
 ignore_user_abort(true);
 
-// Désactiver tout affichage d'erreur dans la réponse HTTP afin de ne jamais polluer la sortie
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
-require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../db.php';
 
 /**
- * Enregistre une trace légère de la dernière requête reçue (sans jamais stocker les mots de passe)
- * afin d'afficher un diagnostic en direct dans l'onglet Aide du dashboard.
+ * Enregistre dans la table SQLite `meta` le diagnostic de la dernière requête reçue (sans aucun secret).
  *
  * @param array<string, mixed> $payload
  */
-function enregistrerDiagnostic(int $httpCode, string $message, array $payload): void
+function enregistrerDiagnosticSqlite(?PDO $pdo, int $httpCode, string $message, array $payload): void
 {
-    if (!is_dir(DATA_DIR) && !@mkdir(DATA_DIR, 0775, true) && !is_dir(DATA_DIR)) {
+    try {
+        $db = $pdo ?? ouvrirBaseDeDonnees();
+    } catch (Throwable) {
         return;
     }
 
@@ -64,17 +63,17 @@ function enregistrerDiagnostic(int $httpCode, string $message, array $payload): 
         'received_keys' => $keys,
     ];
 
-    @file_put_contents(
-        DIAGNOSTIC_FILE,
-        json_encode($diag, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n",
-        LOCK_EX
-    );
+    try {
+        ecrireMeta($db, 'last_diagnostic', (string) json_encode($diag, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    } catch (Throwable) {
+        // Ne jamais interrompre la réponse en cas d'erreur annexe de diagnostic
+    }
 }
 
-// Vérification de la méthode HTTP (GET pour Wunderground/WSLink, POST pour WSLink/Ecowitt)
+// Vérification de la méthode HTTP
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 if ($method !== 'GET' && $method !== 'POST') {
-    enregistrerDiagnostic(405, 'Méthode HTTP non autorisée : ' . $method, []);
+    enregistrerDiagnosticSqlite(null, 405, 'Méthode HTTP non autorisée : ' . $method, []);
     http_response_code(405);
     header('Allow: GET, POST');
     header('Content-Type: text/plain; charset=UTF-8');
@@ -100,7 +99,7 @@ if ($method === 'POST' && $_POST === []) {
 }
 $payload = array_merge($jsonBody, $_POST, $_GET);
 
-// Extraction du jeton d'authentification ("Touche de station" : PASSWORD Wunderground, wspw WSLink, token ou PASSKEY Ecowitt)
+// Extraction du jeton d'authentification ("Touche de station" : PASSWORD, wspw, token ou PASSKEY)
 $providedToken = '';
 foreach (['PASSWORD', 'wspw', 'token', 'password', 'PASSKEY', 'passkey'] as $authKey) {
     if (isset($payload[$authKey]) && is_scalar($payload[$authKey]) && (string) $payload[$authKey] !== '') {
@@ -125,7 +124,8 @@ if (
     && $providedStationId !== null
     && !hash_equals((string) STATION_ID, $providedStationId)
 ) {
-    enregistrerDiagnostic(
+    enregistrerDiagnosticSqlite(
+        null,
         403,
         'Refusé : ID de la station incorrect (reçu "' . substr($providedStationId, 0, 16) . '", attendu "' . STATION_ID . '")',
         $payload
@@ -138,7 +138,8 @@ if (
 
 // Validation en temps constant de la clé secrète contre les attaques temporelles
 if ($providedToken === '' || !hash_equals((string) SECRET_KEY, $providedToken)) {
-    enregistrerDiagnostic(
+    enregistrerDiagnosticSqlite(
+        null,
         403,
         $providedToken === '' ? 'Refusé : Touche de station (clé) absente' : 'Refusé : Touche de station (clé) incorrecte',
         $payload
@@ -194,9 +195,6 @@ function poucesVersMm(float $inches): float
     return round($inches * 25.4, 2);
 }
 
-/**
- * Calcule le point de rosée (°C) par la formule de Magnus-Tetens.
- */
 function calculerPointDeRosee(?float $tempC, ?float $humidity): ?float
 {
     if ($tempC === null || $humidity === null || $humidity <= 0.0) {
@@ -206,10 +204,6 @@ function calculerPointDeRosee(?float $tempC, ?float $humidity): ?float
     return round((237.7 * $alpha) / (17.27 - $alpha), 1);
 }
 
-/**
- * Calcule le refroidissement éolien (Wind Chill en °C).
- * Défini pour T <= 10 °C et vent > 4,8 km/h ; égal à la température ambiante sinon.
- */
 function calculerRefroidissementEolien(?float $tempC, ?float $windKmh): ?float
 {
     if ($tempC === null) {
@@ -222,10 +216,6 @@ function calculerRefroidissementEolien(?float $tempC, ?float $windKmh): ?float
     return round(13.12 + (0.6215 * $tempC) - (11.37 * $v16) + (0.3965 * $tempC * $v16), 1);
 }
 
-/**
- * Calcule l'indice de chaleur (Heat Index NWS Rothfusz en °C).
- * Comme sur Weathercloud, n'est actif qu'à partir de 26,7 °C (80 °F) et humidité >= 40 %.
- */
 function calculerIndiceChaleur(?float $tempC, ?float $humidity): ?float
 {
     if ($tempC === null || $humidity === null || $tempC < 26.7 || $humidity < 40.0) {
@@ -244,76 +234,6 @@ function calculerIndiceChaleur(?float $tempC, ?float $humidity): ?float
         - (0.00000199 * $tF * $tF * $rh * $rh);
 
     return fahrenheitVersCelsius($hiF);
-}
-
-/**
- * Calcule la vitesse moyenne et la direction vectorielle moyenne du vent sur les 10 dernières minutes.
- *
- * @return array{wind_avg: ?float, dir_avg: ?int}
- */
-function calculerMoyenneVent10Min(string $historyFile, int $now, ?float $currentWind, ?int $currentDir): array
-{
-    $winds = [];
-    $sinSum = 0.0;
-    $cosSum = 0.0;
-    $dirCount = 0;
-
-    if ($currentWind !== null) {
-        $winds[] = $currentWind;
-    }
-    if ($currentDir !== null && ($currentWind === null || $currentWind > 0.0)) {
-        $rad = deg2rad((float) $currentDir);
-        $sinSum += sin($rad);
-        $cosSum += cos($rad);
-        $dirCount++;
-    }
-
-    if (is_file($historyFile)) {
-        $fp = @fopen($historyFile, 'rb');
-        if ($fp !== false) {
-            if (flock($fp, LOCK_SH)) {
-                $size = fstat($fp)['size'] ?? 0;
-                $offset = max(0, $size - 8192);
-                fseek($fp, $offset);
-                if ($offset > 0) {
-                    fgets($fp); // Ignorer la première ligne potentiellement tronquée
-                }
-                $cutoff = $now - 600;
-                while (($line = fgets($fp)) !== false) {
-                    $row = json_decode(trim($line), true);
-                    if (!is_array($row) || !isset($row['t']) || (int) $row['t'] < $cutoff) {
-                        continue;
-                    }
-                    $w = isset($row['wind']) && is_numeric($row['wind']) ? (float) $row['wind'] : null;
-                    if ($w !== null) {
-                        $winds[] = $w;
-                    }
-                    if (isset($row['dir']) && is_numeric($row['dir']) && ($w === null || $w > 0.0)) {
-                        $rad = deg2rad((float) $row['dir']);
-                        $sinSum += sin($rad);
-                        $cosSum += cos($rad);
-                        $dirCount++;
-                    }
-                }
-                flock($fp, LOCK_UN);
-            }
-            fclose($fp);
-        }
-    }
-
-    $windAvg = $winds !== [] ? round(array_sum($winds) / count($winds), 1) : null;
-    $dirAvg = null;
-    if ($dirCount > 0 && (abs($sinSum) > 1e-6 || abs($cosSum) > 1e-6)) {
-        $deg = rad2deg(atan2($sinSum / $dirCount, $cosSum / $dirCount));
-        $dirAvg = (((int) round($deg)) % 360 + 360) % 360;
-    } elseif ($currentDir !== null) {
-        $dirAvg = $currentDir;
-    }
-
-    return [
-        'wind_avg' => $windAvg,
-        'dir_avg'  => $dirAvg,
-    ];
 }
 
 /**
@@ -342,308 +262,194 @@ function majMinMax(array &$stats, string $prefix, ?float $val, ?string $hm = nul
     }
 }
 
-/**
- * Nettoie les fichiers historiques journaliers et entrées de résumé dépassant RETENTION_DAYS.
- *
- * @param array<string, array<string, mixed>> $daysSummary
- * @return array<string, array<string, mixed>>
- */
-function purgerAnciennesDonnees(array $daysSummary, int $retentionDays): array
-{
-    if ($retentionDays <= 0) {
-        return $daysSummary;
-    }
-
-    $cutoffDate = (new DateTimeImmutable('today'))
-        ->sub(new DateInterval('P' . $retentionDays . 'D'))
-        ->format('Y-m-d');
-
-    $files = glob(HISTORY_DIR . '/*.jsonl');
-    if (is_array($files)) {
-        foreach ($files as $filePath) {
-            $baseName = basename($filePath, '.jsonl');
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $baseName) === 1 && $baseName < $cutoffDate) {
-                @unlink($filePath);
-            }
-        }
-    }
-
-    foreach (array_keys($daysSummary) as $dayKey) {
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $dayKey) === 1 && (string) $dayKey < $cutoffDate) {
-            unset($daysSummary[$dayKey]);
-        }
-    }
-
-    return $daysSummary;
-}
-
-// Préparation des répertoires de stockage
-if (!is_dir(HISTORY_DIR) && !@mkdir(HISTORY_DIR, 0775, true) && !is_dir(HISTORY_DIR)) {
+try {
+    $pdo = ouvrirBaseDeDonnees();
+} catch (Throwable) {
     http_response_code(500);
     header('Content-Type: text/plain; charset=UTF-8');
-    echo 'Erreur de stockage';
+    echo 'Erreur base de données';
     exit;
 }
 
-// Verrou global d'ingestion pour garantir l'atomicité du throttling et des mises à jour JSON
-$lockHandle = @fopen(INGEST_LOCK_FILE, 'c+');
-if ($lockHandle === false || !flock($lockHandle, LOCK_EX)) {
-    http_response_code(500);
-    header('Content-Type: text/plain; charset=UTF-8');
-    echo 'Erreur de verrouillage';
-    exit;
+// --- Extraction et conversion des mesures en unités métriques ---
+$wslinkOutdoorConnected = !isset($payload['t1cn']) || (string) $payload['t1cn'] === '1';
+
+$tempF = extraireFlottant($payload, ['tempf'], -130.0, 160.0);
+if ($tempF !== null) {
+    $tempC = fahrenheitVersCelsius($tempF);
+} elseif (($rawTempC = extraireFlottant($payload, $wslinkOutdoorConnected ? ['tempc', 't1tem'] : ['tempc'], -90.0, 70.0)) !== null) {
+    $tempC = round($rawTempC, 1);
+} else {
+    $tempC = null;
+}
+
+$humRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['humidity', 't1hum'] : ['humidity'], 0.0, 100.0);
+$humidity = $humRaw !== null ? round($humRaw, 1) : null;
+
+$dewF = extraireFlottant($payload, ['dewptf'], -130.0, 160.0);
+if ($dewF !== null) {
+    $dewC = fahrenheitVersCelsius($dewF);
+} elseif (($rawDewC = extraireFlottant($payload, $wslinkOutdoorConnected ? ['dewptc', 't1dew'] : ['dewptc'], -90.0, 70.0)) !== null) {
+    $dewC = round($rawDewC, 1);
+} else {
+    $dewC = calculerPointDeRosee($tempC, $humidity);
+}
+
+$baroIn = extraireFlottant($payload, ['baromin', 'baromrelin', 'baromabsin'], 15.0, 36.0);
+$pressureHpa = $baroIn !== null
+    ? inHgVersHpa($baroIn)
+    : (($rawHpa = extraireFlottant($payload, ['baromhpa', 'rbar'], 500.0, 1150.0)) !== null ? round($rawHpa, 1) : null);
+
+$windMph = extraireFlottant($payload, ['windspeedmph'], 0.0, 300.0);
+if ($windMph !== null) {
+    $windKmh = mphVersKmh($windMph);
+} elseif ($wslinkOutdoorConnected && ($windMs = extraireFlottant($payload, ['t1ws'], 0.0, 150.0)) !== null) {
+    $windKmh = round($windMs * 3.6, 1);
+} elseif (($rawWindKmh = extraireFlottant($payload, ['windspeedkmh'], 0.0, 500.0)) !== null) {
+    $windKmh = round($rawWindKmh, 1);
+} else {
+    $windKmh = null;
+}
+
+$gustMph = extraireFlottant($payload, ['windgustmph'], 0.0, 350.0);
+if ($gustMph !== null) {
+    $gustKmh = mphVersKmh($gustMph);
+} elseif ($wslinkOutdoorConnected && ($gustMs = extraireFlottant($payload, ['t1wgust'], 0.0, 180.0)) !== null) {
+    $gustKmh = round($gustMs * 3.6, 1);
+} elseif (($rawGustKmh = extraireFlottant($payload, ['windgustkmh'], 0.0, 550.0)) !== null) {
+    $gustKmh = round($rawGustKmh, 1);
+} else {
+    $gustKmh = null;
+}
+
+$dirRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['winddir', 't1wdir'] : ['winddir'], 0.0, 360.0);
+$windDir = $dirRaw !== null ? (((int) round($dirRaw)) % 360) : null;
+
+$chillF = extraireFlottant($payload, ['windchillf'], -130.0, 160.0);
+if ($chillF !== null) {
+    $chillC = fahrenheitVersCelsius($chillF);
+} elseif ($wslinkOutdoorConnected && ($rawChillC = extraireFlottant($payload, ['t1chill'], -90.0, 70.0)) !== null) {
+    $chillC = round($rawChillC, 1);
+} else {
+    $chillC = calculerRefroidissementEolien($tempC, $windKmh);
+}
+
+$heatC = null;
+if ($tempC !== null && $tempC >= 26.7) {
+    if ($wslinkOutdoorConnected && ($rawHeatC = extraireFlottant($payload, ['t1heat'], 20.0, 90.0)) !== null) {
+        $heatC = round($rawHeatC, 1);
+    } else {
+        $heatC = calculerIndiceChaleur($tempC, $humidity);
+    }
+}
+
+$dailyRainIn = extraireFlottant($payload, ['dailyrainin'], 0.0, 200.0);
+$dailyRainMm = $dailyRainIn !== null
+    ? poucesVersMm($dailyRainIn)
+    : (($rawDailyMm = extraireFlottant($payload, $wslinkOutdoorConnected ? ['dailyrainmm', 't1raindy'] : ['dailyrainmm'], 0.0, 5000.0)) !== null ? round($rawDailyMm, 2) : null);
+
+$rainRateIn = extraireFlottant($payload, ['rainin', 'rainratein', 'hourlyrainin'], 0.0, 100.0);
+$rainRateMm = $rainRateIn !== null
+    ? poucesVersMm($rainRateIn)
+    : (($rawRateMm = extraireFlottant($payload, $wslinkOutdoorConnected ? ['rainmm', 't1rainra'] : ['rainmm'], 0.0, 2500.0)) !== null ? round($rawRateMm, 2) : null);
+
+$inTempF = extraireFlottant($payload, ['indoortempf', 'tempinf'], -50.0, 150.0);
+$indoorTempC = $inTempF !== null
+    ? fahrenheitVersCelsius($inTempF)
+    : (($rawInTempC = extraireFlottant($payload, ['intem'], -50.0, 70.0)) !== null ? round($rawInTempC, 1) : null);
+
+$inHumRaw = extraireFlottant($payload, ['indoorhumidity', 'humidityin', 'inhum'], 0.0, 100.0);
+$indoorHumidity = $inHumRaw !== null ? round($inHumRaw, 1) : null;
+
+$indoorDewC = calculerPointDeRosee($indoorTempC, $indoorHumidity);
+$indoorHeatC = calculerIndiceChaleur($indoorTempC, $indoorHumidity);
+
+$uvRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['UV', 'uv', 't1uvi'] : ['UV', 'uv'], 0.0, 25.0);
+$uvIndex = $uvRaw !== null ? round($uvRaw, 1) : null;
+
+$solarRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['solarradiation', 'solar_radiation', 't1solrad'] : ['solarradiation', 'solar_radiation'], 0.0, 2500.0);
+$solarWm2 = $solarRaw !== null ? round($solarRaw, 1) : null;
+
+$etIn = extraireFlottant($payload, ['dailyetin', 'etin'], 0.0, 50.0);
+$etMm = $etIn !== null
+    ? poucesVersMm($etIn)
+    : (($rawEtMm = extraireFlottant($payload, ['et', 'etmm'], 0.0, 500.0)) !== null ? round($rawEtMm, 2) : null);
+
+$stationId = null;
+if ($providedStationId !== null) {
+    $stationId = substr(preg_replace('/[^a-zA-Z0-9_-]/', '', $providedStationId) ?? '', 0, 64);
 }
 
 try {
+    // Transaction immédiate SQLite garantissant le throttling atomique et la cohérence des tables
+    $pdo->exec('BEGIN IMMEDIATE');
+
     $now = time();
-    $previousTimestamp = null;
+    $lastTsRaw = $pdo->query('SELECT timestamp FROM readings ORDER BY timestamp DESC LIMIT 1')->fetchColumn();
+    $previousTimestamp = $lastTsRaw !== false ? (int) $lastTsRaw : null;
 
-    // Throttling minimal : ignorer proprement si un relevé a déjà été enregistré dans la même seconde
-    if (is_file(CURRENT_FILE)) {
-        $existingRaw = @file_get_contents(CURRENT_FILE);
-        if (is_string($existingRaw) && $existingRaw !== '') {
-            $existingCurrent = json_decode($existingRaw, true);
-            if (is_array($existingCurrent) && isset($existingCurrent['timestamp']) && is_numeric($existingCurrent['timestamp'])) {
-                $previousTimestamp = (int) $existingCurrent['timestamp'];
-                if (($now - $previousTimestamp) < THROTTLE_SECONDS) {
-                    http_response_code(200);
-                    header('Content-Type: text/plain; charset=UTF-8');
-                    echo 'success';
-                    exit;
-                }
-            }
-        }
-    }
-
-    // --- Extraction et conversion des mesures en unités métriques ---
-    // En protocole natif WSLink, t1cn=0 indique que le capteur extérieur (Type 1) est déconnecté
-    $wslinkOutdoorConnected = !isset($payload['t1cn']) || (string) $payload['t1cn'] === '1';
-
-    // Température extérieure (°C)
-    $tempF = extraireFlottant($payload, ['tempf'], -130.0, 160.0);
-    if ($tempF !== null) {
-        $tempC = fahrenheitVersCelsius($tempF);
-    } elseif (($rawTempC = extraireFlottant($payload, $wslinkOutdoorConnected ? ['tempc', 't1tem'] : ['tempc'], -90.0, 70.0)) !== null) {
-        $tempC = round($rawTempC, 1);
-    } else {
-        $tempC = null;
-    }
-
-    // Humidité relative extérieure (%)
-    $humRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['humidity', 't1hum'] : ['humidity'], 0.0, 100.0);
-    $humidity = $humRaw !== null ? round($humRaw, 1) : null;
-
-    // Point de rosée extérieur (°C)
-    $dewF = extraireFlottant($payload, ['dewptf'], -130.0, 160.0);
-    if ($dewF !== null) {
-        $dewC = fahrenheitVersCelsius($dewF);
-    } elseif (($rawDewC = extraireFlottant($payload, $wslinkOutdoorConnected ? ['dewptc', 't1dew'] : ['dewptc'], -90.0, 70.0)) !== null) {
-        $dewC = round($rawDewC, 1);
-    } else {
-        $dewC = calculerPointDeRosee($tempC, $humidity);
-    }
-
-    // Pression atmosphérique relative (hPa)
-    $baroIn = extraireFlottant($payload, ['baromin', 'baromrelin', 'baromabsin'], 15.0, 36.0);
-    $pressureHpa = $baroIn !== null
-        ? inHgVersHpa($baroIn)
-        : (($rawHpa = extraireFlottant($payload, ['baromhpa', 'rbar'], 500.0, 1150.0)) !== null ? round($rawHpa, 1) : null);
-
-    // Vitesse du vent (km/h)
-    $windMph = extraireFlottant($payload, ['windspeedmph'], 0.0, 300.0);
-    if ($windMph !== null) {
-        $windKmh = mphVersKmh($windMph);
-    } elseif ($wslinkOutdoorConnected && ($windMs = extraireFlottant($payload, ['t1ws'], 0.0, 150.0)) !== null) {
-        $windKmh = round($windMs * 3.6, 1);
-    } elseif (($rawWindKmh = extraireFlottant($payload, ['windspeedkmh'], 0.0, 500.0)) !== null) {
-        $windKmh = round($rawWindKmh, 1);
-    } else {
-        $windKmh = null;
-    }
-
-    // Rafales de vent (km/h)
-    $gustMph = extraireFlottant($payload, ['windgustmph'], 0.0, 350.0);
-    if ($gustMph !== null) {
-        $gustKmh = mphVersKmh($gustMph);
-    } elseif ($wslinkOutdoorConnected && ($gustMs = extraireFlottant($payload, ['t1wgust'], 0.0, 180.0)) !== null) {
-        $gustKmh = round($gustMs * 3.6, 1);
-    } elseif (($rawGustKmh = extraireFlottant($payload, ['windgustkmh'], 0.0, 550.0)) !== null) {
-        $gustKmh = round($rawGustKmh, 1);
-    } else {
-        $gustKmh = null;
-    }
-
-    // Direction du vent (0 à 359°)
-    $dirRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['winddir', 't1wdir'] : ['winddir'], 0.0, 360.0);
-    $windDir = $dirRaw !== null ? (((int) round($dirRaw)) % 360) : null;
-
-    // Refroidissement éolien (°C)
-    $chillF = extraireFlottant($payload, ['windchillf'], -130.0, 160.0);
-    if ($chillF !== null) {
-        $chillC = fahrenheitVersCelsius($chillF);
-    } elseif ($wslinkOutdoorConnected && ($rawChillC = extraireFlottant($payload, ['t1chill'], -90.0, 70.0)) !== null) {
-        $chillC = round($rawChillC, 1);
-    } else {
-        $chillC = calculerRefroidissementEolien($tempC, $windKmh);
-    }
-
-    // Indice de chaleur extérieur (°C, actif uniquement si T >= 26,7 °C)
-    $heatC = null;
-    if ($tempC !== null && $tempC >= 26.7) {
-        if ($wslinkOutdoorConnected && ($rawHeatC = extraireFlottant($payload, ['t1heat'], 20.0, 90.0)) !== null) {
-            $heatC = round($rawHeatC, 1);
-        } else {
-            $heatC = calculerIndiceChaleur($tempC, $humidity);
-        }
-    }
-
-    // Précipitations cumulées du jour (mm) et intensité horaire (mm/h)
-    $dailyRainIn = extraireFlottant($payload, ['dailyrainin'], 0.0, 200.0);
-    $dailyRainMm = $dailyRainIn !== null
-        ? poucesVersMm($dailyRainIn)
-        : (($rawDailyMm = extraireFlottant($payload, $wslinkOutdoorConnected ? ['dailyrainmm', 't1raindy'] : ['dailyrainmm'], 0.0, 5000.0)) !== null ? round($rawDailyMm, 2) : null);
-
-    $rainRateIn = extraireFlottant($payload, ['rainin', 'rainratein', 'hourlyrainin'], 0.0, 100.0);
-    $rainRateMm = $rainRateIn !== null
-        ? poucesVersMm($rainRateIn)
-        : (($rawRateMm = extraireFlottant($payload, $wslinkOutdoorConnected ? ['rainmm', 't1rainra'] : ['rainmm'], 0.0, 2500.0)) !== null ? round($rawRateMm, 2) : null);
-
-    // Capteurs intérieurs (Température, Humidité, Point de rosée intérieur, Indice de chaleur intérieur)
-    $inTempF = extraireFlottant($payload, ['indoortempf', 'tempinf'], -50.0, 150.0);
-    $indoorTempC = $inTempF !== null
-        ? fahrenheitVersCelsius($inTempF)
-        : (($rawInTempC = extraireFlottant($payload, ['intem'], -50.0, 70.0)) !== null ? round($rawInTempC, 1) : null);
-
-    $inHumRaw = extraireFlottant($payload, ['indoorhumidity', 'humidityin', 'inhum'], 0.0, 100.0);
-    $indoorHumidity = $inHumRaw !== null ? round($inHumRaw, 1) : null;
-
-    $indoorDewC = calculerPointDeRosee($indoorTempC, $indoorHumidity);
-    $indoorHeatC = calculerIndiceChaleur($indoorTempC, $indoorHumidity);
-
-    // UV, Rayonnement solaire et Évapotranspiration éventuelle
-    $uvRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['UV', 'uv', 't1uvi'] : ['UV', 'uv'], 0.0, 25.0);
-    $uvIndex = $uvRaw !== null ? round($uvRaw, 1) : null;
-
-    $solarRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['solarradiation', 'solar_radiation', 't1solrad'] : ['solarradiation', 'solar_radiation'], 0.0, 2500.0);
-    $solarWm2 = $solarRaw !== null ? round($solarRaw, 1) : null;
-
-    $etIn = extraireFlottant($payload, ['dailyetin', 'etin'], 0.0, 50.0);
-    $etMm = $etIn !== null
-        ? poucesVersMm($etIn)
-        : (($rawEtMm = extraireFlottant($payload, ['et', 'etmm'], 0.0, 500.0)) !== null ? round($rawEtMm, 2) : null);
-
-    // Identifiant station optionnel (sans caractères spéciaux)
-    $stationId = null;
-    if ($providedStationId !== null) {
-        $stationId = substr(preg_replace('/[^a-zA-Z0-9_-]/', '', $providedStationId) ?? '', 0, 64);
+    // Throttling minimal si deux requêtes arrivent dans la même seconde
+    if ($previousTimestamp !== null && ($now - $previousTimestamp) < THROTTLE_SECONDS) {
+        $pdo->exec('ROLLBACK');
+        http_response_code(200);
+        header('Content-Type: text/plain; charset=UTF-8');
+        echo 'success';
+        exit;
     }
 
     $dateStr = date('Y-m-d', $now);
-    $timeStr = date('H:i:s', $now);
     $hmStr = date('H:i', $now);
-    $isoStr = date('c', $now);
-    $historyFile = HISTORY_DIR . '/' . $dateStr . '.jsonl';
 
-    // Calcul de la vitesse moyenne et direction moyenne du vent sur 10 minutes
-    $windAverages = calculerMoyenneVent10Min($historyFile, $now, $windKmh, $windDir);
-    $windAvgKmh = $windAverages['wind_avg'];
-    $windDirAvg = $windAverages['dir_avg'];
+    // 1. Insertion du relevé dans la table `readings`
+    $insReading = $pdo->prepare(<<<'SQL'
+        INSERT OR REPLACE INTO readings (
+            timestamp, date_local, station_id, temp, hum, pres,
+            wind, gust, dir, rain_daily, rain_rate, dew, chill, heat,
+            indoor_temp, indoor_hum, indoor_dew, indoor_heat, uv, solar, et
+        ) VALUES (
+            :timestamp, :date_local, :station_id, :temp, :hum, :pres,
+            :wind, :gust, :dir, :rain_daily, :rain_rate, :dew, :chill, :heat,
+            :indoor_temp, :indoor_hum, :indoor_dew, :indoor_heat, :uv, :solar, :et
+        )
+    SQL);
 
-    $rainHistoryValue = $dailyRainMm ?? $rainRateMm;
+    $insReading->execute([
+        ':timestamp'   => $now,
+        ':date_local'  => $dateStr,
+        ':station_id'  => $stationId,
+        ':temp'        => $tempC,
+        ':hum'         => $humidity,
+        ':pres'        => $pressureHpa,
+        ':wind'        => $windKmh,
+        ':gust'        => $gustKmh,
+        ':dir'         => $windDir,
+        ':rain_daily'  => $dailyRainMm,
+        ':rain_rate'   => $rainRateMm,
+        ':dew'         => $dewC,
+        ':chill'       => $chillC,
+        ':heat'        => $heatC,
+        ':indoor_temp' => $indoorTempC,
+        ':indoor_hum'  => $indoorHumidity,
+        ':indoor_dew'  => $indoorDewC,
+        ':indoor_heat' => $indoorHeatC,
+        ':uv'          => $uvIndex,
+        ':solar'       => $solarWm2,
+        ':et'          => $etMm,
+    ]);
 
-    // --- 1. Écriture de src/data/current.json ---
-    $currentData = [
-        'timestamp'   => $now,
-        'iso_time'    => $isoStr,
-        'date'        => $dateStr,
-        'time'        => $timeStr,
-        'station_id'  => $stationId,
-        'temp'        => $tempC,
-        'hum'         => $humidity,
-        'pres'        => $pressureHpa,
-        'wind'        => $windKmh,
-        'wind_avg'    => $windAvgKmh,
-        'gust'        => $gustKmh,
-        'dir'         => $windDir,
-        'dir_avg'     => $windDirAvg,
-        'rain_daily'  => $dailyRainMm,
-        'rain_rate'   => $rainRateMm,
-        'dew'         => $dewC,
-        'chill'       => $chillC,
-        'heat'        => $heatC,
-        'indoor_temp' => $indoorTempC,
-        'indoor_hum'  => $indoorHumidity,
-        'indoor_dew'  => $indoorDewC,
-        'indoor_heat' => $indoorHeatC,
-        'uv'          => $uvIndex,
-        'solar'       => $solarWm2,
-        'et'          => $etMm,
-    ];
+    // Moyenne glissante du vent sur 10 minutes directement depuis SQLite
+    $avgStmt = $pdo->prepare('SELECT AVG(wind) FROM readings WHERE timestamp >= :cutoff AND wind IS NOT NULL');
+    $avgStmt->execute([':cutoff' => $now - 600]);
+    $avgVal = $avgStmt->fetchColumn();
+    $windAvgKmh = ($avgVal !== false && $avgVal !== null) ? round((float) $avgVal, 1) : $windKmh;
 
-    file_put_contents(
-        CURRENT_FILE,
-        json_encode($currentData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n",
-        LOCK_EX
-    );
+    // 2. Mise à jour incrémentale de `daily_stats` pour la journée en cours
+    $statStmt = $pdo->prepare('SELECT * FROM daily_stats WHERE date_local = :d LIMIT 1');
+    $statStmt->execute([':d' => $dateStr]);
+    $existingDay = $statStmt->fetch();
 
-    // --- 2. Ajout d'une ligne compacte dans src/data/history/YYYY-MM-DD.jsonl ---
-    $historyEntry = [
-        't'    => $now,
-        'temp' => $tempC,
-        'hum'  => $humidity,
-        'pres' => $pressureHpa,
-        'wind' => $windKmh,
-        'gust' => $gustKmh,
-        'dir'  => $windDir,
-        'rain' => $rainHistoryValue,
-        'dew'  => $dewC,
-    ];
-    // Ajout conditionnel des capteurs additionnels (0 octet superflu s'ils sont absents)
-    if ($indoorTempC !== null) {
-        $historyEntry['in_t'] = $indoorTempC;
-    }
-    if ($indoorHumidity !== null) {
-        $historyEntry['in_h'] = $indoorHumidity;
-    }
-    if ($solarWm2 !== null) {
-        $historyEntry['sol'] = $solarWm2;
-    }
-    if ($uvIndex !== null) {
-        $historyEntry['uv'] = $uvIndex;
-    }
-    if ($rainRateMm !== null && $rainRateMm > 0.0) {
-        $historyEntry['rr'] = $rainRateMm;
-    }
-
-    file_put_contents(
-        $historyFile,
-        json_encode($historyEntry, JSON_UNESCAPED_SLASHES) . "\n",
-        FILE_APPEND | LOCK_EX
-    );
-
-    // --- 3. Mise à jour de src/data/daily_summary.json ---
-    $summaryStore = [];
-    if (is_file(DAILY_SUMMARY_FILE)) {
-        $rawSummary = @file_get_contents(DAILY_SUMMARY_FILE);
-        if (is_string($rawSummary) && $rawSummary !== '') {
-            $decodedSummary = json_decode($rawSummary, true);
-            if (is_array($decodedSummary)) {
-                $summaryStore = $decodedSummary;
-            }
-        }
-    }
-
-    $previousTopDate = isset($summaryStore['date']) && is_string($summaryStore['date'])
-        ? $summaryStore['date']
-        : null;
-
-    /** @var array<string, array<string, mixed>> $daysMap */
-    $daysMap = isset($summaryStore['days']) && is_array($summaryStore['days'])
-        ? $summaryStore['days']
-        : [];
-
-    $defaultDayStats = [
-        'date'          => $dateStr,
+    $dayStats = is_array($existingDay) ? $existingDay : [
+        'date_local'    => $dateStr,
         'temp_min'      => null,
         'temp_min_time' => null,
         'temp_max'      => null,
@@ -687,10 +493,6 @@ try {
         'samples_count' => 0,
         'updated_at'    => $now,
     ];
-
-    $dayStats = isset($daysMap[$dateStr]) && is_array($daysMap[$dateStr])
-        ? array_merge($defaultDayStats, $daysMap[$dateStr])
-        : $defaultDayStats;
 
     majMinMax($dayStats, 'temp', $tempC, $hmStr);
     if ($tempC !== null) {
@@ -737,20 +539,17 @@ try {
     }
 
     if ($dailyRainMm !== null) {
-        $previousRain = is_numeric($dayStats['rain_total']) ? (float) $dayStats['rain_total'] : 0.0;
-        $dayStats['rain_total'] = round(max($previousRain, $dailyRainMm), 2);
+        $dayStats['rain_total'] = round(max((float) $dayStats['rain_total'], $dailyRainMm), 2);
     }
 
     if ($rainRateMm !== null) {
-        $prevRate = is_numeric($dayStats['rain_rate_max']) ? (float) $dayStats['rain_rate_max'] : 0.0;
-        $dayStats['rain_rate_max'] = round(max($prevRate, $rainRateMm), 2);
+        $dayStats['rain_rate_max'] = round(max((float) $dayStats['rain_rate_max'], $rainRateMm), 2);
     }
 
     if ($solarWm2 !== null) {
         if ($dayStats['solar_max'] === null || $solarWm2 > (float) $dayStats['solar_max']) {
             $dayStats['solar_max'] = $solarWm2;
         }
-        // Cumul d'ensoleillement (seuil OMM : >= 120 W/m²)
         if ($solarWm2 >= 120.0 && $previousTimestamp !== null && date('Y-m-d', $previousTimestamp) === $dateStr) {
             $dtSec = max(0, min(900, $now - $previousTimestamp));
             $dayStats['sun_hours'] = round(((float) $dayStats['sun_hours']) + ($dtSec / 3600.0), 2);
@@ -762,35 +561,62 @@ try {
     }
 
     if ($etMm !== null) {
-        $prevEt = is_numeric($dayStats['et_total']) ? (float) $dayStats['et_total'] : 0.0;
+        $prevEt = $dayStats['et_total'] !== null ? (float) $dayStats['et_total'] : 0.0;
         $dayStats['et_total'] = round(max($prevEt, $etMm), 2);
     }
 
-    $dayStats['samples_count'] = ((int) ($dayStats['samples_count'] ?? 0)) + 1;
+    $dayStats['samples_count'] = ((int) $dayStats['samples_count']) + 1;
     $dayStats['updated_at'] = $now;
 
-    $daysMap[$dateStr] = $dayStats;
+    $upsertDay = $pdo->prepare(<<<'SQL'
+        INSERT OR REPLACE INTO daily_stats (
+            date_local, temp_min, temp_min_time, temp_max, temp_max_time, temp_sum, temp_cnt,
+            hum_min, hum_max, hum_sum, hum_cnt, pres_min, pres_max, pres_sum, pres_cnt,
+            dew_min, dew_max, chill_min, chill_max, heat_min, heat_max,
+            wind_max, wind_avg_max, wind_sum, wind_cnt, gust_max, gust_max_time,
+            rain_total, rain_rate_max, solar_max, sun_hours, uv_max, et_total,
+            in_temp_min, in_temp_max, in_hum_min, in_hum_max, in_dew_min, in_dew_max,
+            in_heat_min, in_heat_max, samples_count, updated_at
+        ) VALUES (
+            :date_local, :temp_min, :temp_min_time, :temp_max, :temp_max_time, :temp_sum, :temp_cnt,
+            :hum_min, :hum_max, :hum_sum, :hum_cnt, :pres_min, :pres_max, :pres_sum, :pres_cnt,
+            :dew_min, :dew_max, :chill_min, :chill_max, :heat_min, :heat_max,
+            :wind_max, :wind_avg_max, :wind_sum, :wind_cnt, :gust_max, :gust_max_time,
+            :rain_total, :rain_rate_max, :solar_max, :sun_hours, :uv_max, :et_total,
+            :in_temp_min, :in_temp_max, :in_hum_min, :in_hum_max, :in_dew_min, :in_dew_max,
+            :in_heat_min, :in_heat_max, :samples_count, :updated_at
+        )
+    SQL);
 
-    if ($previousTopDate !== $dateStr) {
-        $daysMap = purgerAnciennesDonnees($daysMap, RETENTION_DAYS);
+    $params = [];
+    foreach ($dayStats as $k => $v) {
+        $params[':' . $k] = $v;
+    }
+    $upsertDay->execute($params);
+
+    // 3. Purge périodique de rétention (une seule fois par jour)
+    if (RETENTION_DAYS > 0 && lireMeta($pdo, 'last_purge_date') !== $dateStr) {
+        $cutoffDate = (new DateTimeImmutable('today'))
+            ->sub(new DateInterval('P' . RETENTION_DAYS . 'D'))
+            ->format('Y-m-d');
+        $delReadings = $pdo->prepare('DELETE FROM readings WHERE date_local < :c');
+        $delReadings->execute([':c' => $cutoffDate]);
+        $delDaily = $pdo->prepare('DELETE FROM daily_stats WHERE date_local < :c');
+        $delDaily->execute([':c' => $cutoffDate]);
+        ecrireMeta($pdo, 'last_purge_date', $dateStr);
     }
 
-    ksort($daysMap);
-
-    $newSummaryPayload = array_merge($dayStats, [
-        'days' => $daysMap,
-    ]);
-
-    file_put_contents(
-        DAILY_SUMMARY_FILE,
-        json_encode($newSummaryPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n",
-        LOCK_EX
-    );
-
-    enregistrerDiagnostic(200, 'Relevé reçu et enregistré avec succès', $payload);
-} finally {
-    flock($lockHandle, LOCK_UN);
-    fclose($lockHandle);
+    $pdo->exec('COMMIT');
+    enregistrerDiagnosticSqlite($pdo, 200, 'Relevé reçu et enregistré dans SQLite avec succès', $payload);
+} catch (Throwable $e) {
+    try {
+        $pdo->exec('ROLLBACK');
+    } catch (Throwable) {
+    }
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Erreur interne';
+    exit;
 }
 
 http_response_code(200);

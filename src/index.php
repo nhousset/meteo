@@ -112,6 +112,15 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
                         <span>Évolution</span>
                     </button>
 
+                    <button type="button" class="nav-tab" id="tab-sauvegarde" role="tab" aria-selected="false" data-tab="sauvegarde">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                            <path d="M3 5v14c0 1.66 4.03 3 9 3s9-1.34 9-3V5"/>
+                            <path d="M3 12c0 1.66 4.03 3 9 3s9-1.34 9-3"/>
+                        </svg>
+                        <span>Sauvegarde</span>
+                    </button>
+
                     <button type="button" class="nav-tab" id="tab-aide" role="tab" aria-selected="false" data-tab="aide">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <circle cx="12" cy="12" r="10"/>
@@ -374,7 +383,134 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
             </div>
 
             <!-- ==============================================================
-                 ONGLET 5 : AIDE & DIAGNOSTIC WSLINK
+                 ONGLET 5 : SAUVEGARDE & RESTAURATION SQLITE (DOWNLOAD / UPLOAD)
+                 ============================================================== -->
+            <div class="tab-view" id="view-sauvegarde" role="tabpanel" aria-labelledby="tab-sauvegarde" hidden>
+                <div class="backup-layout">
+                    <!-- Colonne 1 : État de la base SQLite & Téléchargement -->
+                    <section class="help-card" aria-labelledby="backup-dl-title">
+                        <div class="backup-card-head">
+                            <h2 id="backup-dl-title">Base SQLite &amp; Téléchargement</h2>
+                            <button type="button" class="btn" id="btn-backup-refresh" title="Rafraîchir l'état de la base de données">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                                    <polyline points="21 3 21 9 15 9"/>
+                                </svg>
+                                <span>Rafraîchir</span>
+                            </button>
+                        </div>
+                        <p class="help-lead">
+                            Toutes les mesures sont enregistrées dans une base <strong>SQLite 3</strong> embarquée dans le conteneur Docker (<code>data/meteo.sqlite</code>).
+                        </p>
+
+                        <div class="db-stats-grid">
+                            <div class="db-stat-box">
+                                <span class="db-stat-label">Moteur intégré</span>
+                                <span class="db-stat-val" id="db-stat-engine">SQLite 3 —</span>
+                            </div>
+                            <div class="db-stat-box">
+                                <span class="db-stat-label">Taille sur disque</span>
+                                <span class="db-stat-val is-accent" id="db-stat-size">—</span>
+                            </div>
+                            <div class="db-stat-box">
+                                <span class="db-stat-label">Relevés stockés</span>
+                                <span class="db-stat-val" id="db-stat-readings">—</span>
+                            </div>
+                            <div class="db-stat-box">
+                                <span class="db-stat-label">Jours d'historique</span>
+                                <span class="db-stat-val" id="db-stat-days">—</span>
+                            </div>
+                            <div class="db-stat-box">
+                                <span class="db-stat-label">Premier relevé</span>
+                                <span class="db-stat-val" id="db-stat-first">—</span>
+                            </div>
+                            <div class="db-stat-box">
+                                <span class="db-stat-label">Dernier relevé</span>
+                                <span class="db-stat-val" id="db-stat-last">—</span>
+                            </div>
+                        </div>
+
+                        <div class="backup-download-box">
+                            <div class="form-field">
+                                <label class="form-label" for="backup-dl-key">Touche de station (clé secrète)</label>
+                                <input type="password" class="form-input" id="backup-dl-key" value="<?= $secretKeyVal ?>" autocomplete="off">
+                                <span class="form-hint">Génère à chaud une archive <code>.sqlite</code> compacte et intègre via <code>VACUUM INTO</code> sans interrompre la réception WSLink.</span>
+                            </div>
+
+                            <button type="button" class="btn btn-primary btn-full" id="btn-backup-download">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                    <polyline points="7 10 12 15 17 10"/>
+                                    <line x1="12" y1="15" x2="12" y2="3"/>
+                                </svg>
+                                <span>Télécharger la sauvegarde (.sqlite)</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <!-- Colonne 2 : Restauration / Import (Upload) -->
+                    <section class="help-card" aria-labelledby="backup-ul-title">
+                        <h2 id="backup-ul-title">Restaurer / Importer une sauvegarde</h2>
+                        <p class="help-lead">
+                            Téléversez un fichier <code>.sqlite</code> exporté précédemment pour fusionner un historique ou restaurer intégralement votre serveur.
+                        </p>
+
+                        <form class="backup-form" id="form-backup-upload">
+                            <div class="form-field">
+                                <label class="form-label" for="backup-file-input">Fichier de base SQLite (<code>.sqlite</code>, <code>.db</code>)</label>
+                                <input type="file" class="file-input" id="backup-file-input" name="backup_file" accept=".sqlite,.sqlite3,.db" required>
+                            </div>
+
+                            <div class="form-field">
+                                <span class="form-label">Mode d'importation</span>
+                                <div class="mode-options">
+                                    <label class="mode-option">
+                                        <input type="radio" name="mode" value="merge" checked>
+                                        <span>
+                                            <span class="mode-option-title">Fusionner avec les données actuelles (recommandé)</span>
+                                            <span class="mode-option-desc">Ajoute les anciens relevés manquants sans écraser les mesures récentes déjà présentes.</span>
+                                        </span>
+                                    </label>
+                                    <label class="mode-option">
+                                        <input type="radio" name="mode" value="replace">
+                                        <span>
+                                            <span class="mode-option-title">Remplacer intégralement la base actuelle</span>
+                                            <span class="mode-option-desc">Efface les mesures actuelles et restaure exactement le contenu du fichier sélectionné.</span>
+                                        </span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <div class="form-field">
+                                <label class="form-label" for="backup-ul-key">Touche de station (clé secrète)</label>
+                                <input type="password" class="form-input" id="backup-ul-key" name="secret_key" value="<?= $secretKeyVal ?>" autocomplete="off" required>
+                            </div>
+
+                            <button type="submit" class="btn btn-primary btn-full" id="btn-backup-upload">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                                    <polyline points="17 8 12 3 7 8"/>
+                                    <line x1="12" y1="3" x2="12" y2="15"/>
+                                </svg>
+                                <span id="btn-backup-upload-label">Importer et restaurer la sauvegarde</span>
+                            </button>
+                        </form>
+
+                        <div class="backup-feedback" id="backup-feedback" role="status" aria-live="polite" hidden></div>
+
+                        <div class="safety-backup-box" id="safety-backup-box" hidden>
+                            <div class="safety-backup-title">Copie de sécurité automatique disponible</div>
+                            <div class="safety-backup-meta" id="safety-backup-meta">—</div>
+                            <button type="button" class="btn" id="btn-restore-safety">
+                                Restaurer l'état avant la dernière importation (.bak)
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <!-- ==============================================================
+                 ONGLET 6 : AIDE & DIAGNOSTIC WSLINK
                  ============================================================== -->
             <div class="tab-view" id="view-aide" role="tabpanel" aria-labelledby="tab-aide" hidden>
                 <div class="diag-banner" id="diag-banner" role="status" aria-live="polite">
@@ -480,7 +616,7 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
         </main>
 
         <footer class="app-footer">
-            Serveur météo Bresser autonome · PHP 8.3 &amp; JSONL · Actualisation automatique toutes les 60 s
+            Serveur météo Bresser autonome · PHP 8.3 &amp; SQLite 3 · Actualisation automatique toutes les 60 s
         </footer>
     </div>
 
@@ -1597,7 +1733,7 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
         }
 
         function activerOnglet(tabName) {
-            const validTabs = ['actuel', 'vent', 'interieur', 'evolution', 'aide'];
+            const validTabs = ['actuel', 'vent', 'interieur', 'evolution', 'sauvegarde', 'aide'];
             const target = validTabs.includes(tabName) ? tabName : 'actuel';
             state.activeTab = target;
 
@@ -1619,6 +1755,8 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
 
             if (target === 'evolution') {
                 Object.values(state.charts).forEach(c => c && c.resize());
+            } else if (target === 'sauvegarde') {
+                chargerInfosSauvegarde();
             }
         }
 
@@ -1632,6 +1770,205 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
             const [y, m, d] = dateIso.split('-').map(Number);
             const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
             return dt.toISOString().slice(0, 10);
+        }
+
+        /* ==================================================================
+           Sauvegarde & Restauration SQLite (Download / Upload)
+           ================================================================== */
+
+        function formaterOctets(bytes) {
+            const b = Number(bytes);
+            if (!Number.isFinite(b) || b <= 0) return '0 o';
+            if (b < 1024) return `${b} o`;
+            if (b < 1024 * 1024) return `${(b / 1024).toFixed(1).replace('.', ',')} Ko`;
+            return `${(b / (1024 * 1024)).toFixed(2).replace('.', ',')} Mo`;
+        }
+
+        function afficherFeedbackSauvegarde(type, message) {
+            const box = document.getElementById('backup-feedback');
+            if (!box) return;
+            if (!message) {
+                box.hidden = true;
+                return;
+            }
+            box.className = 'backup-feedback' + (type === 'ok' ? ' is-ok' : type === 'err' ? ' is-err' : '');
+            box.textContent = message;
+            box.hidden = false;
+        }
+
+        async function chargerInfosSauvegarde() {
+            try {
+                const res = await fetch(`api/backup.php?action=info&_=${Date.now()}`, { cache: 'no-store' });
+                const info = await res.json();
+                if (!res.ok || !info || info.ok !== true) {
+                    throw new Error(info?.error || `HTTP ${res.status}`);
+                }
+
+                const setTxt = (id, val) => {
+                    const node = document.getElementById(id);
+                    if (node) node.textContent = val;
+                };
+
+                setTxt('db-stat-engine', `SQLite ${info.sqlite_version || '3'} (${info.journal_mode || 'WAL'})`);
+                setTxt('db-stat-size', formaterOctets(info.db_size_bytes));
+                setTxt('db-stat-readings', Number(info.readings_count || 0).toLocaleString('fr-FR'));
+                setTxt('db-stat-days', Number(info.days_count || 0).toLocaleString('fr-FR'));
+                setTxt('db-stat-first', info.first_reading?.label || 'Aucun relevé');
+                setTxt('db-stat-last', info.last_reading?.label || 'Aucun relevé');
+
+                const safetyBox = document.getElementById('safety-backup-box');
+                const safetyMeta = document.getElementById('safety-backup-meta');
+                if (safetyBox && safetyMeta) {
+                    if (info.safety_backup && info.safety_backup.exists) {
+                        safetyMeta.textContent = `Créée le ${info.safety_backup.label || '—'} (${formaterOctets(info.safety_backup.size_bytes)})`;
+                        safetyBox.hidden = false;
+                    } else {
+                        safetyBox.hidden = true;
+                    }
+                }
+            } catch (err) {
+                console.error('Erreur lecture infos SQLite :', err);
+            }
+        }
+
+        function initialiserGestionSauvegarde() {
+            const btnRefreshDb = document.getElementById('btn-backup-refresh');
+            const btnDownload = document.getElementById('btn-backup-download');
+            const dlKeyInput = document.getElementById('backup-dl-key');
+            const formUpload = document.getElementById('form-backup-upload');
+            const fileInput = document.getElementById('backup-file-input');
+            const btnUpload = document.getElementById('btn-backup-upload');
+            const btnUploadLabel = document.getElementById('btn-backup-upload-label');
+            const ulKeyInput = document.getElementById('backup-ul-key');
+            const btnRestoreSafety = document.getElementById('btn-restore-safety');
+
+            if (btnRefreshDb) {
+                btnRefreshDb.addEventListener('click', () => chargerInfosSauvegarde());
+            }
+
+            if (btnDownload) {
+                btnDownload.addEventListener('click', async () => {
+                    const key = (dlKeyInput?.value || '').trim();
+                    if (!key) {
+                        afficherFeedbackSauvegarde('err', 'Veuillez renseigner la Touche de station pour télécharger la sauvegarde.');
+                        return;
+                    }
+
+                    btnDownload.disabled = true;
+                    try {
+                        const url = `api/backup.php?action=download&secret_key=${encodeURIComponent(key)}&_=${Date.now()}`;
+                        const res = await fetch(url, { cache: 'no-store' });
+                        if (!res.ok) {
+                            let errMsg = `Erreur HTTP ${res.status}`;
+                            try {
+                                const errJson = await res.json();
+                                if (errJson?.error) errMsg = errJson.error;
+                            } catch (_) {}
+                            afficherFeedbackSauvegarde('err', errMsg);
+                            return;
+                        }
+
+                        const blob = await res.blob();
+                        const disposition = res.headers.get('Content-Disposition') || '';
+                        const match = disposition.match(/filename="([^"]+)"/i);
+                        const filename = match ? match[1] : `meteo-bresser-${state.todayDate}.sqlite`;
+
+                        const blobUrl = URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = blobUrl;
+                        link.download = filename;
+                        document.body.appendChild(link);
+                        link.click();
+                        document.body.removeChild(link);
+                        setTimeout(() => URL.revokeObjectURL(blobUrl), 2000);
+
+                        afficherFeedbackSauvegarde('ok', `Sauvegarde « ${filename} » téléchargée (${formaterOctets(blob.size)}).`);
+                    } catch (err) {
+                        afficherFeedbackSauvegarde('err', 'Impossible de télécharger la sauvegarde : ' + (err.message || err));
+                    } finally {
+                        btnDownload.disabled = false;
+                    }
+                });
+            }
+
+            if (formUpload) {
+                formUpload.addEventListener('submit', async (ev) => {
+                    ev.preventDefault();
+                    if (!fileInput?.files || fileInput.files.length === 0) {
+                        afficherFeedbackSauvegarde('err', 'Veuillez sélectionner un fichier .sqlite à importer.');
+                        return;
+                    }
+
+                    const selectedMode = formUpload.querySelector('input[name="mode"]:checked')?.value || 'merge';
+                    if (selectedMode === 'replace') {
+                        const ok = window.confirm(
+                            'Attention : toutes les données actuelles vont être remplacées par le fichier sélectionné (une copie de sécurité automatique .bak sera conservée). Continuer ?'
+                        );
+                        if (!ok) return;
+                    }
+
+                    const formData = new FormData(formUpload);
+                    if (btnUpload) btnUpload.disabled = true;
+                    if (btnUploadLabel) btnUploadLabel.textContent = 'Importation en cours…';
+                    afficherFeedbackSauvegarde('wait', 'Vérification de l\'intégrité SQLite et importation des relevés en cours…');
+
+                    try {
+                        const res = await fetch('api/backup.php?action=upload', {
+                            method: 'POST',
+                            body: formData
+                        });
+                        const payload = await res.json();
+                        if (!res.ok || !payload || payload.ok !== true) {
+                            throw new Error(payload?.error || `Erreur HTTP ${res.status}`);
+                        }
+
+                        afficherFeedbackSauvegarde('ok', payload.message || 'Sauvegarde importée avec succès.');
+                        fileInput.value = '';
+                        await chargerInfosSauvegarde();
+                        await chargerDonnees();
+                    } catch (err) {
+                        afficherFeedbackSauvegarde('err', err.message || 'Échec de l\'importation SQLite.');
+                    } finally {
+                        if (btnUpload) btnUpload.disabled = false;
+                        if (btnUploadLabel) btnUploadLabel.textContent = 'Importer et restaurer la sauvegarde';
+                    }
+                });
+            }
+
+            if (btnRestoreSafety) {
+                btnRestoreSafety.addEventListener('click', async () => {
+                    const ok = window.confirm(
+                        'Restaurer la copie de sécurité automatique (.bak) créée avant la dernière importation ?'
+                    );
+                    if (!ok) return;
+
+                    const key = (ulKeyInput?.value || dlKeyInput?.value || '').trim();
+                    const fd = new FormData();
+                    fd.append('secret_key', key);
+
+                    btnRestoreSafety.disabled = true;
+                    afficherFeedbackSauvegarde('wait', 'Restauration de la copie de sécurité en cours…');
+
+                    try {
+                        const res = await fetch('api/backup.php?action=restore_safety', {
+                            method: 'POST',
+                            body: fd
+                        });
+                        const payload = await res.json();
+                        if (!res.ok || !payload || payload.ok !== true) {
+                            throw new Error(payload?.error || `Erreur HTTP ${res.status}`);
+                        }
+
+                        afficherFeedbackSauvegarde('ok', payload.message || 'Copie de sécurité restaurée.');
+                        await chargerInfosSauvegarde();
+                        await chargerDonnees();
+                    } catch (err) {
+                        afficherFeedbackSauvegarde('err', err.message || 'Impossible de restaurer la copie de sécurité.');
+                    } finally {
+                        btnRestoreSafety.disabled = false;
+                    }
+                });
+            }
         }
 
         /* ==================================================================
@@ -1678,6 +2015,9 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
                 afficherDiagnostic(data.last_diagnostic || null);
                 mettreAJourFraicheur();
                 actualiserBoutonsDate();
+                if (state.activeTab === 'sauvegarde') {
+                    chargerInfosSauvegarde();
+                }
                 state.countdownSec = REFRESH_INTERVAL_SEC;
             } catch (err) {
                 el.freshnessBadge.className = 'freshness-line is-stale';
@@ -1834,11 +2174,12 @@ $curlCommandSafe = htmlspecialchars('curl -ki "' . $curlSampleUrl . '"', ENT_QUO
 
         window.addEventListener('DOMContentLoaded', () => {
             initialiserInfosUrlAide();
+            initialiserGestionSauvegarde();
             // Dessiner immédiatement les instruments à vide avant même la réponse réseau
             mettreAJourTousLesInstruments(null);
 
             const initialHash = window.location.hash.replace(/^#/, '').toLowerCase();
-            if (['actuel', 'vent', 'interieur', 'evolution', 'aide'].includes(initialHash)) {
+            if (['actuel', 'vent', 'interieur', 'evolution', 'sauvegarde', 'aide'].includes(initialHash)) {
                 activerOnglet(initialHash);
             }
 

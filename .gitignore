@@ -1,9 +1,17 @@
-# Données météo générées à l'exécution
+# Base de données SQLite générée à l'exécution (et fichiers WAL / sauvegardes locales)
+src/data/*.sqlite
+src/data/*.sqlite-wal
+src/data/*.sqlite-shm
+src/data/*.sqlite-journal
+src/data/*.bak
+src/data/.ingest.lock
+
+# Anciens fichiers JSON éventuels (rétrocompatibilité / migration)
 src/data/current.json
 src/data/daily_summary.json
 src/data/last_diagnostic.json
-src/data/history/*.jsonl
-src/data/.ingest.lock
+src/data/history/
+src/data/history_migrated/
 
 # Conserver la protection Apache du dossier data
 !src/data/.htaccess

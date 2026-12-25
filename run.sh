@@ -11,13 +11,13 @@ HOST_HTTP_PORT="6584"
 HOST_HTTPS_PORT="6585"
 DATA_DIR="${SCRIPT_DIR}/src/data"
 
-echo "==> Préparation du répertoire de données persistantes..."
-mkdir -p "${DATA_DIR}/history"
+echo "==> Préparation du répertoire de la base de données SQLite..."
+mkdir -p "${DATA_DIR}"
 
 # S'assurer que le fichier .htaccess de protection existe dans le volume monté
 if [[ ! -f "${DATA_DIR}/.htaccess" ]]; then
     cat > "${DATA_DIR}/.htaccess" <<'EOF'
-# Interdire tout accès HTTP direct aux fichiers JSON/JSONL bruts
+# Interdire tout accès HTTP direct à la base SQLite et aux sauvegardes
 <IfModule mod_authz_core.c>
     Require all denied
 </IfModule>
@@ -45,8 +45,8 @@ docker run -d \
     -v "${DATA_DIR}:/var/www/html/data" \
     "${IMAGE_NAME}" >/dev/null
 
-# Garantir les droits d'écriture à l'utilisateur Apache (www-data) sur le volume monté
-# sans rendre exécutable .htaccess (évite tout conflit lors d'un futur git pull)
+# Garantir les droits d'écriture à l'utilisateur Apache (www-data) sur le volume SQLite
+# sans altérer le bit exécutable suivi par Git sur .htaccess
 docker exec "${CONTAINER_NAME}" chown -R www-data:www-data /var/www/html/data
 docker exec "${CONTAINER_NAME}" sh -c 'find /var/www/html/data -type d -exec chmod 775 {} + && find /var/www/html/data -type f -exec chmod 664 {} +'
 
@@ -54,7 +54,7 @@ docker exec "${CONTAINER_NAME}" sh -c 'find /var/www/html/data -type d -exec chm
 LOCAL_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
 DISPLAY_HOST="${LOCAL_IP:-IP_DU_SERVEUR}"
 
-echo "==> Serveur météo Bresser démarré avec succès !"
-echo "    Dashboard Web (HTTP)              : http://${DISPLAY_HOST}:${HOST_HTTP_PORT}/"
+echo "==> Serveur météo Bresser (SQLite) démarré avec succès !"
+echo "    Dashboard Web & Sauvegardes       : http://${DISPLAY_HOST}:${HOST_HTTP_PORT}/"
 echo "    Champ URL dans WSLink (HTTPS SSL) : ${DISPLAY_HOST}:${HOST_HTTPS_PORT}"
 echo "    Champ URL alternatif (HTTP)       : ${DISPLAY_HOST}:${HOST_HTTP_PORT}"
