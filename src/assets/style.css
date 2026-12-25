@@ -1,0 +1,683 @@
+/* ==========================================================================
+   Station Météo Bresser (WSLink) — Feuille de style Mode Sombre (Mobile-First)
+   ========================================================================== */
+
+:root {
+    --bg-canvas: hsl(215, 25%, 7%);
+    --bg-surface: hsl(215, 21%, 11%);
+    --bg-surface-elevated: hsl(215, 19%, 14%);
+    --bg-surface-hover: hsl(215, 18%, 16%);
+    --border-subtle: hsl(215, 16%, 18%);
+    --border-strong: hsl(215, 15%, 25%);
+
+    --text-primary: hsl(210, 25%, 96%);
+    --text-secondary: hsl(214, 15%, 70%);
+    --text-muted: hsl(215, 12%, 52%);
+
+    /* Accents fonctionnels météorologiques (sans violet) */
+    --accent-temp: hsl(32, 92%, 60%);
+    --accent-hum: hsl(199, 88%, 58%);
+    --accent-pres: hsl(164, 72%, 48%);
+    --accent-wind: hsl(188, 78%, 52%);
+    --accent-rain: hsl(208, 90%, 62%);
+    --accent-dew: hsl(176, 62%, 52%);
+
+    --status-ok-bg: hsla(155, 65%, 42%, 0.14);
+    --status-ok-border: hsla(155, 65%, 48%, 0.35);
+    --status-ok-text: hsl(155, 70%, 62%);
+
+    --status-warn-bg: hsla(12, 82%, 52%, 0.15);
+    --status-warn-border: hsla(12, 82%, 58%, 0.42);
+    --status-warn-text: hsl(14, 90%, 68%);
+
+    --status-wait-bg: hsla(38, 85%, 52%, 0.14);
+    --status-wait-border: hsla(38, 85%, 55%, 0.35);
+    --status-wait-text: hsl(38, 90%, 66%);
+
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+
+    --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+    color-scheme: dark;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-canvas);
+    background-image: radial-gradient(ellipse 90% 50% at 50% -15%, hsla(205, 45%, 18%, 0.32), transparent 70%);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Conteneur principal */
+.app-shell {
+    width: 100%;
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 1rem 1rem 2.5rem;
+}
+
+/* En-tête */
+.top-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding: 1.1rem 1.2rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+    margin-bottom: 1rem;
+}
+
+.brand-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.brand-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.brand-icon {
+    width: 28px;
+    height: 28px;
+    color: var(--accent-hum);
+    flex-shrink: 0;
+}
+
+.brand-group h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+}
+
+.brand-subtitle {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--text-muted);
+}
+
+.status-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+}
+
+/* Indicateur de fraîcheur */
+.freshness-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.4rem 0.75rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.83rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--status-wait-border);
+    background: var(--status-wait-bg);
+    color: var(--status-wait-text);
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.freshness-badge.is-fresh {
+    background: var(--status-ok-bg);
+    border-color: var(--status-ok-border);
+    color: var(--status-ok-text);
+}
+
+.freshness-badge.is-stale {
+    background: var(--status-warn-bg);
+    border-color: var(--status-warn-border);
+    color: var(--status-warn-text);
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background-color: currentColor;
+    flex-shrink: 0;
+}
+
+.freshness-badge.is-fresh .status-dot {
+    box-shadow: 0 0 8px currentColor;
+}
+
+.refresh-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.auto-refresh-hint {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Boutons et contrôles */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.8rem;
+    background: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 0.83rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+
+.btn:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+}
+
+.btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+.btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.btn svg {
+    width: 15px;
+    height: 15px;
+}
+
+.btn.is-loading svg {
+    animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Bannière d'alerte (> 10 min ou erreur réseau) */
+.alert-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.85rem 1rem;
+    margin-bottom: 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--status-warn-border);
+    background: var(--status-warn-bg);
+    color: var(--status-warn-text);
+    font-size: 0.88rem;
+}
+
+.alert-banner[hidden] {
+    display: none;
+}
+
+.alert-banner svg {
+    width: 19px;
+    height: 19px;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.alert-banner-info {
+    border-color: var(--status-wait-border);
+    background: var(--status-wait-bg);
+    color: var(--status-wait-text);
+}
+
+/* Grille des cartes actuelles */
+.section-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 1.25rem 0 0.75rem;
+}
+
+.section-title {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--text-secondary);
+}
+
+.section-meta {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.metrics-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+}
+
+.metric-card {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.7rem;
+    padding: 1.05rem 1.15rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.metric-card:hover {
+    border-color: var(--border-strong);
+}
+
+.metric-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+}
+
+.metric-label {
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.metric-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+
+.icon-temp { color: var(--accent-temp); }
+.icon-hum  { color: var(--accent-hum); }
+.icon-pres { color: var(--accent-pres); }
+.icon-wind { color: var(--accent-wind); }
+.icon-rain { color: var(--accent-rain); }
+.icon-dew  { color: var(--accent-dew); }
+
+.metric-main {
+    display: flex;
+    align-items: baseline;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+}
+
+.metric-value {
+    font-family: var(--font-mono);
+    font-size: 1.9rem;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+.metric-unit {
+    font-size: 0.95rem;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.metric-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    padding-top: 0.55rem;
+    border-top: 1px solid hsla(215, 16%, 22%, 0.55);
+}
+
+/* Barre d'humidité */
+.meter-track {
+    width: 100%;
+    height: 6px;
+    background: var(--bg-surface-elevated);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.meter-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent-hum);
+    border-radius: 999px;
+    transition: width 0.4s ease;
+}
+
+/* Boussole de direction du vent */
+.wind-layout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.compass-dial {
+    position: relative;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-strong);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.compass-n {
+    position: absolute;
+    top: 2px;
+    font-size: 0.55rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    line-height: 1;
+}
+
+.compass-arrow {
+    width: 22px;
+    height: 22px;
+    color: var(--accent-wind);
+    transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Carte récapitulative Min / Max du jour */
+.extremes-card {
+    grid-column: 1 / -1;
+}
+
+.extremes-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.75rem;
+}
+
+.extreme-item {
+    padding: 0.7rem 0.85rem;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+}
+
+.extreme-title {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+.extreme-val {
+    font-family: var(--font-mono);
+    font-size: 1.08rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+
+.extreme-sub {
+    font-size: 0.74rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Bandeau capteurs secondaires optionnels (Intérieur, UV, Solaire) */
+.extra-sensors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 0.85rem;
+}
+
+.extra-sensors[hidden] {
+    display: none;
+}
+
+.extra-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.8rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.extra-chip strong {
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+}
+
+/* Section Historique & Graphiques */
+.history-panel {
+    margin-top: 1.5rem;
+    padding: 1.15rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.history-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding-bottom: 1rem;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.history-heading h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.history-heading p {
+    margin: 0.2rem 0 0;
+    font-size: 0.82rem;
+    color: var(--text-muted);
+}
+
+.date-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.date-input {
+    padding: 0.42rem 0.7rem;
+    background: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    outline: none;
+    transition: border-color 0.15s ease;
+}
+
+.date-input:focus {
+    border-color: var(--accent-hum);
+}
+
+.day-digest {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1.25rem;
+    padding: 0.8rem 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+.day-digest span strong {
+    font-family: var(--font-mono);
+    color: var(--text-primary);
+}
+
+.charts-stack {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.1rem;
+    margin-top: 0.5rem;
+}
+
+.chart-box {
+    padding: 0.95rem 1rem;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.chart-box-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.65rem;
+}
+
+.chart-box-title {
+    margin: 0;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.chart-box-unit {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--text-muted);
+}
+
+.chart-canvas-wrap {
+    position: relative;
+    width: 100%;
+    height: 220px;
+}
+
+.empty-history {
+    padding: 2.2rem 1rem;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    background: var(--bg-surface-elevated);
+    border: 1px dashed var(--border-strong);
+    border-radius: var(--radius-md);
+    margin-top: 0.5rem;
+}
+
+.empty-history[hidden] {
+    display: none;
+}
+
+/* Pied de page */
+.app-footer {
+    margin-top: 1.75rem;
+    text-align: center;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+/* ==========================================================================
+   Points de rupture Responsive (Tablette & Desktop)
+   ========================================================================== */
+
+@media (min-width: 600px) {
+    .app-shell {
+        padding: 1.5rem 1.5rem 3rem;
+    }
+
+    .metrics-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .extremes-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
+
+    .chart-canvas-wrap {
+        height: 240px;
+    }
+}
+
+@media (min-width: 960px) {
+    .top-bar {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+        padding: 1.2rem 1.5rem;
+    }
+
+    .brand-group h1 {
+        font-size: 1.4rem;
+    }
+
+    .metrics-grid {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 1rem;
+    }
+
+    .history-toolbar {
+        flex-direction: row;
+        align-items: center;
+        justify-content: space-between;
+    }
+
+    .charts-stack {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .chart-box-wide {
+        grid-column: 1 / -1;
+    }
+
+    .chart-canvas-wrap {
+        height: 260px;
+    }
+}

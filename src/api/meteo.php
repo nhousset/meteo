@@ -1,0 +1,436 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Endpoint d'ingestion météo pour station Bresser via WSLink (protocole Wunderground GET)
+ * et compatibilité optionnelle Ecowitt (POST).
+ *
+ * Répond systématiquement HTTP 200 avec le corps exact "success" en cas de requête valide.
+ */
+
+// Désactiver tout affichage d'erreur dans la réponse HTTP afin de ne jamais polluer la sortie
+ini_set('display_errors', '0');
+error_reporting(E_ALL);
+
+require_once __DIR__ . '/../config.php';
+
+// Vérification de la méthode HTTP (GET pour Wunderground/WSLink, POST pour Ecowitt)
+$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+if ($method !== 'GET' && $method !== 'POST') {
+    http_response_code(405);
+    header('Allow: GET, POST');
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Méthode non autorisée';
+    exit;
+}
+
+// Fusion des paramètres GET et POST (GET prioritaire s'il est présent)
+$payload = array_merge($_POST, $_GET);
+
+// Extraction du jeton d'authentification (PASSWORD Wunderground, token personnalisé ou PASSKEY Ecowitt)
+$providedToken = '';
+foreach (['PASSWORD', 'token', 'password', 'PASSKEY', 'passkey'] as $authKey) {
+    if (isset($payload[$authKey]) && is_string($payload[$authKey]) && $payload[$authKey] !== '') {
+        $providedToken = $payload[$authKey];
+        break;
+    }
+}
+
+// Validation en temps constant contre les attaques temporelles
+if ($providedToken === '' || !hash_equals((string) SECRET_KEY, $providedToken)) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Accès refusé';
+    exit;
+}
+
+/**
+ * Extrait une valeur numérique flottante valide parmi une liste de clés possibles.
+ * Ignore les valeurs absentes, vides, non numériques ou hors bornes physiques (ex: sentinelles -9999).
+ *
+ * @param array<string, mixed> $source
+ * @param list<string>         $keys
+ */
+function extraireFlottant(array $source, array $keys, float $min = -500.0, float $max = 10000.0): ?float
+{
+    foreach ($keys as $key) {
+        if (!isset($source[$key]) || !is_scalar($source[$key])) {
+            continue;
+        }
+        $raw = trim((string) $source[$key]);
+        if ($raw === '' || !is_numeric($raw)) {
+            continue;
+        }
+        $value = (float) $raw;
+        if (!is_finite($value) || $value < $min || $value > $max) {
+            continue;
+        }
+        return $value;
+    }
+    return null;
+}
+
+/**
+ * Convertit des degrés Fahrenheit en degrés Celsius (arrondi à 1 décimale).
+ */
+function fahrenheitVersCelsius(float $fahrenheit): float
+{
+    return round(($fahrenheit - 32.0) * 5.0 / 9.0, 1);
+}
+
+/**
+ * Convertit des pouces de mercure (inHg) en hectopascals (hPa, arrondi à 1 décimale).
+ */
+function inHgVersHpa(float $inHg): float
+{
+    return round($inHg * 33.8638866667, 1);
+}
+
+/**
+ * Convertit des miles par heure (mph) en kilomètres par heure (km/h, arrondi à 1 décimale).
+ */
+function mphVersKmh(float $mph): float
+{
+    return round($mph * 1.609344, 1);
+}
+
+/**
+ * Convertit des pouces de pluie (in) en millimètres (mm, arrondi à 2 décimales).
+ */
+function poucesVersMm(float $inches): float
+{
+    return round($inches * 25.4, 2);
+}
+
+/**
+ * Nettoie les fichiers historiques journaliers et entrées de résumé dépassant RETENTION_DAYS.
+ *
+ * @param array<string, array<string, mixed>> $daysSummary
+ * @return array<string, array<string, mixed>>
+ */
+function purgerAnciennesDonnees(array $daysSummary, int $retentionDays): array
+{
+    if ($retentionDays <= 0) {
+        return $daysSummary;
+    }
+
+    $cutoffDate = (new DateTimeImmutable('today'))
+        ->sub(new DateInterval('P' . $retentionDays . 'D'))
+        ->format('Y-m-d');
+
+    // Suppression des fichiers .jsonl trop anciens
+    $files = glob(HISTORY_DIR . '/*.jsonl');
+    if (is_array($files)) {
+        foreach ($files as $filePath) {
+            $baseName = basename($filePath, '.jsonl');
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $baseName) === 1 && $baseName < $cutoffDate) {
+                @unlink($filePath);
+            }
+        }
+    }
+
+    // Purge des anciens résumés journaliers en mémoire
+    foreach (array_keys($daysSummary) as $dayKey) {
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $dayKey) === 1 && (string) $dayKey < $cutoffDate) {
+            unset($daysSummary[$dayKey]);
+        }
+    }
+
+    return $daysSummary;
+}
+
+// Préparation des répertoires de stockage
+if (!is_dir(HISTORY_DIR) && !@mkdir(HISTORY_DIR, 0775, true) && !is_dir(HISTORY_DIR)) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Erreur de stockage';
+    exit;
+}
+
+// Verrou global d'ingestion pour garantir l'atomicité du throttling et des mises à jour JSON
+$lockHandle = @fopen(INGEST_LOCK_FILE, 'c+');
+if ($lockHandle === false || !flock($lockHandle, LOCK_EX)) {
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=UTF-8');
+    echo 'Erreur de verrouillage';
+    exit;
+}
+
+try {
+    $now = time();
+
+    // Throttling minimal : ignorer proprement si un relevé a déjà été enregistré dans la même seconde
+    if (is_file(CURRENT_FILE)) {
+        $existingRaw = @file_get_contents(CURRENT_FILE);
+        if (is_string($existingRaw) && $existingRaw !== '') {
+            $existingCurrent = json_decode($existingRaw, true);
+            if (
+                is_array($existingCurrent)
+                && isset($existingCurrent['timestamp'])
+                && is_numeric($existingCurrent['timestamp'])
+                && ($now - (int) $existingCurrent['timestamp']) < THROTTLE_SECONDS
+            ) {
+                http_response_code(200);
+                header('Content-Type: text/plain; charset=UTF-8');
+                echo 'success';
+                exit;
+            }
+        }
+    }
+
+    // --- Extraction et conversion des mesures en unités métriques ---
+
+    // Température extérieure (°C)
+    $tempF = extraireFlottant($payload, ['tempf'], -130.0, 160.0);
+    $tempC = $tempF !== null
+        ? fahrenheitVersCelsius($tempF)
+        : (($rawTempC = extraireFlottant($payload, ['tempc'], -90.0, 70.0)) !== null ? round($rawTempC, 1) : null);
+
+    // Humidité relative extérieure (%)
+    $humRaw = extraireFlottant($payload, ['humidity'], 0.0, 100.0);
+    $humidity = $humRaw !== null ? round($humRaw, 1) : null;
+
+    // Point de rosée (°C) - utilise dewptf si fourni, sinon calcul Magnus-Tetens si temp & hum disponibles
+    $dewF = extraireFlottant($payload, ['dewptf'], -130.0, 160.0);
+    if ($dewF !== null) {
+        $dewC = fahrenheitVersCelsius($dewF);
+    } elseif (($rawDewC = extraireFlottant($payload, ['dewptc'], -90.0, 70.0)) !== null) {
+        $dewC = round($rawDewC, 1);
+    } elseif ($tempC !== null && $humidity !== null && $humidity > 0.0) {
+        $alpha = ((17.27 * $tempC) / (237.7 + $tempC)) + log($humidity / 100.0);
+        $dewC = round((237.7 * $alpha) / (17.27 - $alpha), 1);
+    } else {
+        $dewC = null;
+    }
+
+    // Pression atmosphérique relative (hPa)
+    $baroIn = extraireFlottant($payload, ['baromin', 'baromrelin', 'baromabsin'], 15.0, 36.0);
+    $pressureHpa = $baroIn !== null
+        ? inHgVersHpa($baroIn)
+        : (($rawHpa = extraireFlottant($payload, ['baromhpa'], 500.0, 1150.0)) !== null ? round($rawHpa, 1) : null);
+
+    // Vitesse moyenne du vent (km/h)
+    $windMph = extraireFlottant($payload, ['windspeedmph'], 0.0, 300.0);
+    $windKmh = $windMph !== null
+        ? mphVersKmh($windMph)
+        : (($rawWindKmh = extraireFlottant($payload, ['windspeedkmh'], 0.0, 500.0)) !== null ? round($rawWindKmh, 1) : null);
+
+    // Rafales de vent (km/h)
+    $gustMph = extraireFlottant($payload, ['windgustmph'], 0.0, 350.0);
+    $gustKmh = $gustMph !== null
+        ? mphVersKmh($gustMph)
+        : (($rawGustKmh = extraireFlottant($payload, ['windgustkmh'], 0.0, 550.0)) !== null ? round($rawGustKmh, 1) : null);
+
+    // Direction du vent (0 à 359°)
+    $dirRaw = extraireFlottant($payload, ['winddir'], 0.0, 360.0);
+    $windDir = $dirRaw !== null ? (((int) round($dirRaw)) % 360) : null;
+
+    // Précipitations cumulées du jour (mm) et taux horaire (mm/h)
+    $dailyRainIn = extraireFlottant($payload, ['dailyrainin'], 0.0, 200.0);
+    $dailyRainMm = $dailyRainIn !== null
+        ? poucesVersMm($dailyRainIn)
+        : (($rawDailyMm = extraireFlottant($payload, ['dailyrainmm'], 0.0, 5000.0)) !== null ? round($rawDailyMm, 2) : null);
+
+    $rainRateIn = extraireFlottant($payload, ['rainin', 'rainratein', 'hourlyrainin'], 0.0, 100.0);
+    $rainRateMm = $rainRateIn !== null
+        ? poucesVersMm($rainRateIn)
+        : (($rawRateMm = extraireFlottant($payload, ['rainmm'], 0.0, 2500.0)) !== null ? round($rawRateMm, 2) : null);
+
+    // Capteurs complémentaires optionnels (intérieur, UV, rayonnement solaire)
+    $inTempF = extraireFlottant($payload, ['indoortempf', 'tempinf'], -50.0, 150.0);
+    $indoorTempC = $inTempF !== null ? fahrenheitVersCelsius($inTempF) : null;
+
+    $inHumRaw = extraireFlottant($payload, ['indoorhumidity', 'humidityin'], 0.0, 100.0);
+    $indoorHumidity = $inHumRaw !== null ? round($inHumRaw, 1) : null;
+
+    $uvRaw = extraireFlottant($payload, ['UV', 'uv'], 0.0, 25.0);
+    $uvIndex = $uvRaw !== null ? round($uvRaw, 1) : null;
+
+    $solarRaw = extraireFlottant($payload, ['solarradiation'], 0.0, 2500.0);
+    $solarWm2 = $solarRaw !== null ? round($solarRaw, 1) : null;
+
+    // Identifiant station optionnel (sans caractères spéciaux)
+    $stationId = null;
+    if (isset($payload['ID']) && is_string($payload['ID']) && $payload['ID'] !== '') {
+        $stationId = substr(preg_replace('/[^a-zA-Z0-9_-]/', '', $payload['ID']) ?? '', 0, 64);
+    }
+
+    $dateStr = date('Y-m-d', $now);
+    $timeStr = date('H:i:s', $now);
+    $hmStr = date('H:i', $now);
+    $isoStr = date('c', $now);
+
+    // Cumul pluie retenu pour l'historique compact (cumul du jour prioritaire, sinon pluie horaire)
+    $rainHistoryValue = $dailyRainMm ?? $rainRateMm;
+
+    // --- 1. Écriture de src/data/current.json ---
+    $currentData = [
+        'timestamp'   => $now,
+        'iso_time'    => $isoStr,
+        'date'        => $dateStr,
+        'time'        => $timeStr,
+        'station_id'  => $stationId,
+        'temp'        => $tempC,
+        'hum'         => $humidity,
+        'pres'        => $pressureHpa,
+        'wind'        => $windKmh,
+        'gust'        => $gustKmh,
+        'dir'         => $windDir,
+        'rain_daily'  => $dailyRainMm,
+        'rain_rate'   => $rainRateMm,
+        'dew'         => $dewC,
+        'indoor_temp' => $indoorTempC,
+        'indoor_hum'  => $indoorHumidity,
+        'uv'          => $uvIndex,
+        'solar'       => $solarWm2,
+    ];
+
+    file_put_contents(
+        CURRENT_FILE,
+        json_encode($currentData, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n",
+        LOCK_EX
+    );
+
+    // --- 2. Ajout d'une ligne compacte dans src/data/history/YYYY-MM-DD.jsonl ---
+    $historyEntry = [
+        't'    => $now,
+        'temp' => $tempC,
+        'hum'  => $humidity,
+        'pres' => $pressureHpa,
+        'wind' => $windKmh,
+        'gust' => $gustKmh,
+        'dir'  => $windDir,
+        'rain' => $rainHistoryValue,
+        'dew'  => $dewC,
+    ];
+
+    $historyFile = HISTORY_DIR . '/' . $dateStr . '.jsonl';
+    file_put_contents(
+        $historyFile,
+        json_encode($historyEntry, JSON_UNESCAPED_SLASHES) . "\n",
+        FILE_APPEND | LOCK_EX
+    );
+
+    // --- 3. Mise à jour de src/data/daily_summary.json ---
+    $summaryStore = [];
+    if (is_file(DAILY_SUMMARY_FILE)) {
+        $rawSummary = @file_get_contents(DAILY_SUMMARY_FILE);
+        if (is_string($rawSummary) && $rawSummary !== '') {
+            $decodedSummary = json_decode($rawSummary, true);
+            if (is_array($decodedSummary)) {
+                $summaryStore = $decodedSummary;
+            }
+        }
+    }
+
+    $previousTopDate = isset($summaryStore['date']) && is_string($summaryStore['date'])
+        ? $summaryStore['date']
+        : null;
+
+    /** @var array<string, array<string, mixed>> $daysMap */
+    $daysMap = isset($summaryStore['days']) && is_array($summaryStore['days'])
+        ? $summaryStore['days']
+        : [];
+
+    $dayStats = isset($daysMap[$dateStr]) && is_array($daysMap[$dateStr])
+        ? $daysMap[$dateStr]
+        : [
+            'date'          => $dateStr,
+            'temp_min'      => null,
+            'temp_min_time' => null,
+            'temp_max'      => null,
+            'temp_max_time' => null,
+            'hum_min'       => null,
+            'hum_max'       => null,
+            'pres_min'      => null,
+            'pres_max'      => null,
+            'wind_max'      => null,
+            'gust_max'      => null,
+            'gust_max_time' => null,
+            'rain_total'    => 0.0,
+            'samples_count' => 0,
+            'updated_at'    => $now,
+        ];
+
+    // Température min / max
+    if ($tempC !== null) {
+        if ($dayStats['temp_min'] === null || $tempC < (float) $dayStats['temp_min']) {
+            $dayStats['temp_min'] = $tempC;
+            $dayStats['temp_min_time'] = $hmStr;
+        }
+        if ($dayStats['temp_max'] === null || $tempC > (float) $dayStats['temp_max']) {
+            $dayStats['temp_max'] = $tempC;
+            $dayStats['temp_max_time'] = $hmStr;
+        }
+    }
+
+    // Humidité min / max
+    if ($humidity !== null) {
+        if ($dayStats['hum_min'] === null || $humidity < (float) $dayStats['hum_min']) {
+            $dayStats['hum_min'] = $humidity;
+        }
+        if ($dayStats['hum_max'] === null || $humidity > (float) $dayStats['hum_max']) {
+            $dayStats['hum_max'] = $humidity;
+        }
+    }
+
+    // Pression min / max
+    if ($pressureHpa !== null) {
+        if ($dayStats['pres_min'] === null || $pressureHpa < (float) $dayStats['pres_min']) {
+            $dayStats['pres_min'] = $pressureHpa;
+        }
+        if ($dayStats['pres_max'] === null || $pressureHpa > (float) $dayStats['pres_max']) {
+            $dayStats['pres_max'] = $pressureHpa;
+        }
+    }
+
+    // Vent moyen max & rafale max
+    if ($windKmh !== null && ($dayStats['wind_max'] === null || $windKmh > (float) $dayStats['wind_max'])) {
+        $dayStats['wind_max'] = $windKmh;
+    }
+
+    $effectiveGust = $gustKmh ?? $windKmh;
+    if ($effectiveGust !== null && ($dayStats['gust_max'] === null || $effectiveGust > (float) $dayStats['gust_max'])) {
+        $dayStats['gust_max'] = $effectiveGust;
+        $dayStats['gust_max_time'] = $hmStr;
+    }
+
+    // Cumul pluie du jour (on conserve le maximum observé sur la journée en cas de remise à zéro capteur)
+    if ($dailyRainMm !== null) {
+        $previousRain = isset($dayStats['rain_total']) && is_numeric($dayStats['rain_total'])
+            ? (float) $dayStats['rain_total']
+            : 0.0;
+        $dayStats['rain_total'] = round(max($previousRain, $dailyRainMm), 2);
+    }
+
+    $dayStats['samples_count'] = ((int) ($dayStats['samples_count'] ?? 0)) + 1;
+    $dayStats['updated_at'] = $now;
+
+    $daysMap[$dateStr] = $dayStats;
+
+    // Exécuter la purge de rétention une seule fois par changement de jour
+    if ($previousTopDate !== $dateStr) {
+        $daysMap = purgerAnciennesDonnees($daysMap, RETENTION_DAYS);
+    }
+
+    ksort($daysMap);
+
+    // Exposer les statistiques du jour courant à la racine ET conserver l'historique indexé dans "days"
+    $newSummaryPayload = array_merge($dayStats, [
+        'days' => $daysMap,
+    ]);
+
+    file_put_contents(
+        DAILY_SUMMARY_FILE,
+        json_encode($newSummaryPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . "\n",
+        LOCK_EX
+    );
+} finally {
+    flock($lockHandle, LOCK_UN);
+    fclose($lockHandle);
+}
+
+http_response_code(200);
+header('Content-Type: text/plain; charset=UTF-8');
+echo 'success';
