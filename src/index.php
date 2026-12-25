@@ -6,6 +6,30 @@ require_once __DIR__ . '/config.php';
 
 $todayDate = date('Y-m-d');
 $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
+$stationIdVal = htmlspecialchars((string) STATION_ID, ENT_QUOTES, 'UTF-8');
+$secretKeyVal = htmlspecialchars((string) SECRET_KEY, ENT_QUOTES, 'UTF-8');
+
+// Détermination automatique de l'URL serveur courante pour l'onglet Aide
+$isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+$scheme = $isHttps ? 'https' : 'http';
+$rawHttpHost = $_SERVER['HTTP_HOST'] ?? 'localhost:6584';
+$parsedHost = parse_url($scheme . '://' . $rawHttpHost);
+$hostOnly = $parsedHost['host'] ?? 'localhost';
+$portOnly = isset($parsedHost['port']) ? (string) $parsedHost['port'] : ($isHttps ? '443' : '80');
+$baseDir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+$endpointPath = ($baseDir !== '' ? $baseDir : '') . '/api/meteo.php';
+$fullEndpointUrl = $scheme . '://' . $rawHttpHost . $endpointPath;
+
+$hostOnlySafe = htmlspecialchars($hostOnly, ENT_QUOTES, 'UTF-8');
+$portOnlySafe = htmlspecialchars($portOnly, ENT_QUOTES, 'UTF-8');
+$endpointPathSafe = htmlspecialchars($endpointPath, ENT_QUOTES, 'UTF-8');
+$fullEndpointUrlSafe = htmlspecialchars($fullEndpointUrl, ENT_QUOTES, 'UTF-8');
+$curlSampleUrl = $fullEndpointUrl
+    . '?ID=' . rawurlencode((string) STATION_ID)
+    . '&PASSWORD=' . rawurlencode((string) SECRET_KEY)
+    . '&dateutc=now&tempf=68.9&humidity=58&dewptf=53.6&baromin=29.98&windspeedmph=7.5&windgustmph=14.2&winddir=245&rainin=0.00&dailyrainin=0.12&action=updateraw';
+$curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOTES, 'UTF-8');
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -53,22 +77,59 @@ $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
             </div>
         </header>
 
-        <!-- Bannière d'alerte de fraîcheur (> 10 min) ou d'attente initiale -->
-        <div class="alert-banner" id="stale-alert" role="alert" hidden>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
-                <line x1="12" y1="9" x2="12" y2="13"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
-            </svg>
-            <div id="stale-alert-message">Aucune donnée récente reçue depuis plus de 10 minutes.</div>
-        </div>
+        <!-- Barre d'onglets : Tableau de bord / Aide -->
+        <nav class="tabs-nav" role="tablist" aria-label="Navigation principale">
+            <button
+                type="button"
+                class="tab-btn is-active"
+                id="tab-dashboard"
+                role="tab"
+                aria-selected="true"
+                aria-controls="panel-dashboard"
+            >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="9" rx="1"/>
+                    <rect x="14" y="3" width="7" height="5" rx="1"/>
+                    <rect x="14" y="12" width="7" height="9" rx="1"/>
+                    <rect x="3" y="16" width="7" height="5" rx="1"/>
+                </svg>
+                <span>Tableau de bord</span>
+            </button>
+            <button
+                type="button"
+                class="tab-btn"
+                id="tab-aide"
+                role="tab"
+                aria-selected="false"
+                aria-controls="panel-aide"
+            >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
+                    <line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+                <span>Aide</span>
+            </button>
+        </nav>
 
         <main>
-            <!-- Relevés actuels -->
-            <div class="section-header">
-                <h2 class="section-title">Conditions actuelles</h2>
-                <span class="section-meta" id="last-measure-clock">—</span>
-            </div>
+            <!-- ONGLET 1 : TABLEAU DE BORD -->
+            <div class="tab-panel" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard">
+                <!-- Bannière d'alerte de fraîcheur (> 10 min) ou d'attente initiale -->
+                <div class="alert-banner" id="stale-alert" role="alert" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/>
+                        <line x1="12" y1="9" x2="12" y2="13"/>
+                        <line x1="12" y1="17" x2="12.01" y2="17"/>
+                    </svg>
+                    <div id="stale-alert-message">Aucune donnée récente reçue depuis plus de 10 minutes.</div>
+                </div>
+
+                <!-- Relevés actuels -->
+                <div class="section-header">
+                    <h2 class="section-title">Conditions actuelles</h2>
+                    <span class="section-meta" id="last-measure-clock">—</span>
+                </div>
 
             <section class="metrics-grid" aria-label="Mesures météorologiques en direct">
                 <!-- 1. Température -->
@@ -304,6 +365,125 @@ $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
                     </div>
                 </div>
             </section>
+            </div>
+
+            <!-- ONGLET 2 : AIDE & CONFIGURATION WSLINK -->
+            <div class="tab-panel" id="panel-aide" role="tabpanel" aria-labelledby="tab-aide" hidden>
+                <div class="help-layout">
+                    <section class="help-card" aria-labelledby="help-params-title">
+                        <h2 id="help-params-title">Paramètres à saisir dans l'application WSLink</h2>
+                        <p class="help-lead">
+                            Recopiez ces valeurs dans la section <strong>Serveur personnalisé (DIY / Custom Server)</strong> de votre application Bresser <strong>WSLink</strong>.
+                        </p>
+
+                        <div class="config-list">
+                            <!-- URL complète -->
+                            <div class="config-row config-row-full config-row-highlight">
+                                <div class="config-meta">
+                                    <span class="config-label">URL complète d'ingestion</span>
+                                    <span class="config-hint">Adresse complète du point d'entrée de réception météo</span>
+                                </div>
+                                <div class="config-value-group">
+                                    <code class="config-code" id="cfg-full-url"><?= $fullEndpointUrlSafe ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-full-url">Copier</button>
+                                </div>
+                            </div>
+
+                            <!-- ID de la station -->
+                            <div class="config-row config-row-highlight">
+                                <div class="config-meta">
+                                    <span class="config-label">ID de la station (Station ID)</span>
+                                    <span class="config-hint">Identifiant configuré dans src/config.php</span>
+                                </div>
+                                <div class="config-value-group">
+                                    <code class="config-code" id="cfg-station-id"><?= $stationIdVal ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-station-id">Copier</button>
+                                </div>
+                            </div>
+
+                            <!-- Clé / Mot de passe (Key) -->
+                            <div class="config-row config-row-highlight">
+                                <div class="config-meta">
+                                    <span class="config-label">Clé secrète (Station Key / Password)</span>
+                                    <span class="config-hint">Mot de passe configuré dans src/config.php</span>
+                                </div>
+                                <div class="config-value-group">
+                                    <code class="config-code" id="cfg-secret-key"><?= $secretKeyVal ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-secret-key">Copier</button>
+                                </div>
+                            </div>
+
+                            <!-- Protocole -->
+                            <div class="config-row">
+                                <div class="config-meta">
+                                    <span class="config-label">Protocole</span>
+                                    <span class="config-hint">Type de serveur dans WSLink</span>
+                                </div>
+                                <div class="config-value-group">
+                                    <code class="config-code" id="cfg-protocol">Wunderground</code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-protocol">Copier</button>
+                                </div>
+                            </div>
+
+                            <!-- Serveur / IP / Hôte -->
+                            <div class="config-row">
+                                <div class="config-meta">
+                                    <span class="config-label">Serveur / IP / Hôte (Server / Host)</span>
+                                    <span class="config-hint">Sans http:// ni chemin</span>
+                                </div>
+                                <div class="config-value-group">
+                                    <code class="config-code" id="cfg-host"><?= $hostOnlySafe ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-host">Copier</button>
+                                </div>
+                            </div>
+
+                            <!-- Port -->
+                            <div class="config-row">
+                                <div class="config-meta">
+                                    <span class="config-label">Port</span>
+                                    <span class="config-hint">Port HTTP du serveur (6584 par défaut)</span>
+                                </div>
+                                <div class="config-value-group">
+                                    <code class="config-code" id="cfg-port"><?= $portOnlySafe ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-port">Copier</button>
+                                </div>
+                            </div>
+
+                            <!-- Chemin / Path -->
+                            <div class="config-row">
+                                <div class="config-meta">
+                                    <span class="config-label">Chemin (Path / URL)</span>
+                                    <span class="config-hint">Chemin vers le script d'ingestion</span>
+                                </div>
+                                <div class="config-value-group">
+                                    <code class="config-code" id="cfg-path"><?= $endpointPathSafe ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-path">Copier</button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <aside class="help-card" aria-labelledby="help-guide-title">
+                        <h2 id="help-guide-title">Étapes dans WSLink</h2>
+                        <p class="help-lead">Configuration rapide depuis votre smartphone connecté à la station Bresser :</p>
+
+                        <ol class="help-steps">
+                            <li>Ouvrez l'application <strong>WSLink</strong> et accédez aux paramètres de votre station météo, puis à la rubrique <strong>Serveur personnalisé (DIY / Custom Server)</strong>.</li>
+                            <li>Activez l'envoi et sélectionnez le protocole <code>Wunderground</code>.</li>
+                            <li>Renseignez le <strong>Serveur / IP</strong>, le <strong>Port</strong> et le <strong>Chemin</strong> (ou l'<strong>URL complète</strong> selon la version de l'application).</li>
+                            <li>Saisissez <strong>Station ID</strong> = <code><?= $stationIdVal ?></code> et <strong>Station Key / Password</strong> = <code><?= $secretKeyVal ?></code>, choisissez un intervalle (ex. <code>60 s</code>) puis enregistrez.</li>
+                        </ol>
+
+                        <div class="curl-block">
+                            <div class="curl-block-head">
+                                <span>Tester la réception depuis un terminal</span>
+                                <button type="button" class="btn btn-copy" data-copy-target="cfg-curl">Copier</button>
+                            </div>
+                            <pre class="curl-pre" id="cfg-curl"><?= $curlCommandSafe ?></pre>
+                        </div>
+                    </aside>
+                </div>
+            </div>
         </main>
 
         <footer class="app-footer">
@@ -464,11 +644,19 @@ $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
                 el.freshnessBadge.className = 'freshness-badge';
                 el.freshnessText.textContent = 'En attente du premier relevé';
                 el.staleAlert.className = 'alert-banner alert-banner-info';
-                el.staleAlertMessage.textContent =
-                    "Aucun relevé n'a encore été reçu. Configurez l'application WSLink vers /api/meteo.php (port 6584) pour démarrer l'enregistrement.";
+                if (el.staleAlert.dataset.mode !== 'waiting') {
+                    el.staleAlert.dataset.mode = 'waiting';
+                    el.staleAlertMessage.innerHTML =
+                        'Aucun relevé n\'a encore été reçu. Consultez l\'onglet <button type="button" class="inline-tab-link" id="link-open-aide">Aide</button> pour obtenir l\'URL, l\'ID de la station et la clé à saisir dans WSLink.';
+                    const linkBtn = document.getElementById('link-open-aide');
+                    if (linkBtn) {
+                        linkBtn.addEventListener('click', () => activerOnglet('aide'));
+                    }
+                }
                 el.staleAlert.hidden = false;
                 return;
             }
+            el.staleAlert.dataset.mode = 'live';
 
             const estimatedServerNowSec = (Date.now() + state.serverClockOffsetMs) / 1000;
             const ageSec = Math.max(0, Math.round(estimatedServerNowSec - state.lastMeasurementTs));
@@ -920,6 +1108,104 @@ $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
             }
         }
 
+        // --- Gestion des onglets (Tableau de bord / Aide) ---
+        const tabDashboard = document.getElementById('tab-dashboard');
+        const tabAide = document.getElementById('tab-aide');
+        const panelDashboard = document.getElementById('panel-dashboard');
+        const panelAide = document.getElementById('panel-aide');
+
+        function activerOnglet(nomOnglet) {
+            const isAide = nomOnglet === 'aide';
+
+            tabDashboard.classList.toggle('is-active', !isAide);
+            tabDashboard.setAttribute('aria-selected', isAide ? 'false' : 'true');
+            panelDashboard.hidden = isAide;
+
+            tabAide.classList.toggle('is-active', isAide);
+            tabAide.setAttribute('aria-selected', isAide ? 'true' : 'false');
+            panelAide.hidden = !isAide;
+
+            if (window.history && window.history.replaceState) {
+                window.history.replaceState(null, '', isAide ? '#aide' : window.location.pathname + window.location.search);
+            }
+
+            if (!isAide) {
+                Object.values(state.charts).forEach(chart => {
+                    if (chart) chart.resize();
+                });
+            }
+        }
+
+        tabDashboard.addEventListener('click', () => activerOnglet('dashboard'));
+        tabAide.addEventListener('click', () => activerOnglet('aide'));
+
+        /**
+         * Affine les champs URL / Hôte / Port / Chemin de l'onglet Aide à partir de l'adresse réelle du navigateur.
+         */
+        function initialiserInfosUrlAide() {
+            try {
+                const endpointUrl = new URL('api/meteo.php', window.location.href);
+                const fullUrl = endpointUrl.origin + endpointUrl.pathname;
+                const host = endpointUrl.hostname;
+                const port = endpointUrl.port || (endpointUrl.protocol === 'https:' ? '443' : '80');
+                const path = endpointUrl.pathname;
+
+                const stationId = (document.getElementById('cfg-station-id')?.textContent || '').trim();
+                const secretKey = (document.getElementById('cfg-secret-key')?.textContent || '').trim();
+
+                document.getElementById('cfg-full-url').textContent = fullUrl;
+                document.getElementById('cfg-host').textContent = host;
+                document.getElementById('cfg-port').textContent = port;
+                document.getElementById('cfg-path').textContent = path;
+
+                const sampleQuery = `?ID=${encodeURIComponent(stationId)}&PASSWORD=${encodeURIComponent(secretKey)}&dateutc=now&tempf=68.9&humidity=58&dewptf=53.6&baromin=29.98&windspeedmph=7.5&windgustmph=14.2&winddir=245&rainin=0.00&dailyrainin=0.12&action=updateraw`;
+                document.getElementById('cfg-curl').textContent = `curl -i "${fullUrl}${sampleQuery}"`;
+            } catch (_) {
+                // Conserver les valeurs pré-remplies côté PHP en cas d'erreur
+            }
+        }
+
+        /**
+         * Copie une chaîne dans le presse-papiers (compatible HTTP local non-HTTPS grâce au fallback textarea).
+         */
+        async function copierDansPressePapiers(texte) {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(texte);
+                return;
+            }
+            const ta = document.createElement('textarea');
+            ta.value = texte;
+            ta.setAttribute('readonly', '');
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+        }
+
+        document.querySelectorAll('.btn-copy').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const targetId = btn.getAttribute('data-copy-target');
+                const targetEl = targetId ? document.getElementById(targetId) : null;
+                if (!targetEl) return;
+
+                try {
+                    await copierDansPressePapiers(targetEl.textContent.trim());
+                    const originalLabel = btn.dataset.originalLabel || btn.textContent;
+                    btn.dataset.originalLabel = originalLabel;
+                    btn.textContent = 'Copié !';
+                    btn.classList.add('is-copied');
+                    setTimeout(() => {
+                        btn.textContent = originalLabel;
+                        btn.classList.remove('is-copied');
+                    }, 1800);
+                } catch (e) {
+                    console.error('Impossible de copier dans le presse-papiers :', e);
+                }
+            });
+        });
+
         // Événements utilisateur
         el.btnRefresh.addEventListener('click', () => {
             chargerDonnees();
@@ -970,7 +1256,7 @@ $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
             el.countdownHint.textContent = `Auto ${Math.max(0, state.countdownSec)} s`;
         }, 1000);
 
-        // Actualiser immédiatement au retour sur l'onglet
+        // Actualiser immédiatement au retour sur l'onglet navigateur
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'visible') {
                 chargerDonnees();
@@ -979,6 +1265,10 @@ $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
 
         // Premier chargement dès que le DOM (et Chart.js en defer) est prêt
         window.addEventListener('DOMContentLoaded', () => {
+            initialiserInfosUrlAide();
+            if (window.location.hash === '#aide') {
+                activerOnglet('aide');
+            }
             actualiserBoutonsDate();
             chargerDonnees();
         });

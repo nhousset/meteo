@@ -616,6 +616,213 @@ body {
     display: none;
 }
 
+/* Navigation par onglets (Tableau de bord / Aide) */
+.tabs-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.3rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-card);
+    margin-bottom: 1rem;
+}
+
+.tab-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.95rem;
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    font-family: inherit;
+    font-size: 0.86rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.tab-btn:hover {
+    color: var(--text-primary);
+    background: hsla(215, 19%, 18%, 0.55);
+}
+
+.tab-btn.is-active {
+    background: var(--bg-surface-elevated);
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+}
+
+.tab-btn svg {
+    width: 16px;
+    height: 16px;
+    color: var(--accent-hum);
+}
+
+.tab-panel[hidden] {
+    display: none;
+}
+
+.inline-tab-link {
+    background: none;
+    border: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+/* Panneau Aide & Configuration WSLink */
+.help-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+}
+
+.help-card {
+    padding: 1.2rem;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-card);
+}
+
+.help-card h2 {
+    margin: 0 0 0.35rem;
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.help-lead {
+    margin: 0 0 1.1rem;
+    font-size: 0.86rem;
+    color: var(--text-secondary);
+}
+
+.config-list {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.7rem;
+}
+
+.config-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.8rem 0.95rem;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.config-row-highlight {
+    border-color: hsla(199, 88%, 58%, 0.38);
+    background: hsla(205, 30%, 15%, 0.65);
+}
+
+.config-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+}
+
+.config-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.config-hint {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.config-value-group {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+}
+
+.config-code {
+    font-family: var(--font-mono);
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--accent-hum);
+    word-break: break-all;
+}
+
+.btn-copy {
+    flex-shrink: 0;
+    padding: 0.36rem 0.7rem;
+    font-size: 0.78rem;
+}
+
+.btn-copy.is-copied {
+    border-color: var(--status-ok-border);
+    background: var(--status-ok-bg);
+    color: var(--status-ok-text);
+}
+
+.help-steps {
+    margin: 0;
+    padding-left: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    font-size: 0.88rem;
+    color: var(--text-secondary);
+}
+
+.help-steps strong {
+    color: var(--text-primary);
+}
+
+.help-steps code {
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    padding: 0.12rem 0.38rem;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
+    color: var(--text-primary);
+}
+
+.curl-block {
+    margin-top: 1rem;
+    padding: 0.9rem 1rem;
+    background: var(--bg-surface-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.curl-block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.55rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-secondary);
+}
+
+.curl-pre {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.79rem;
+    line-height: 1.5;
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
 /* Pied de page */
 .app-footer {
     margin-top: 1.75rem;
@@ -643,6 +850,14 @@ body {
 
     .chart-canvas-wrap {
         height: 240px;
+    }
+
+    .config-list {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .config-row-full {
+        grid-column: 1 / -1;
     }
 }
 
@@ -679,5 +894,10 @@ body {
 
     .chart-canvas-wrap {
         height: 260px;
+    }
+
+    .help-layout {
+        grid-template-columns: 1.35fr 1fr;
+        align-items: start;
     }
 }
