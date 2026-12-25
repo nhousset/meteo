@@ -46,8 +46,9 @@ docker run -d \
     "${IMAGE_NAME}" >/dev/null
 
 # Garantir les droits d'écriture à l'utilisateur Apache (www-data) sur le volume monté
+# sans rendre exécutable .htaccess (évite tout conflit lors d'un futur git pull)
 docker exec "${CONTAINER_NAME}" chown -R www-data:www-data /var/www/html/data
-docker exec "${CONTAINER_NAME}" chmod -R 775 /var/www/html/data
+docker exec "${CONTAINER_NAME}" sh -c 'find /var/www/html/data -type d -exec chmod 775 {} + && find /var/www/html/data -type f -exec chmod 664 {} +'
 
 # Détection indicative de l'IP locale du serveur
 LOCAL_IP="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
