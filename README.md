@@ -59,22 +59,20 @@ const RETENTION_DAYS = 365; // Nombre de jours d'historique conservés
 
 > **Astuce :** Vous pouvez modifier `STATION_ID` et `SECRET_KEY` directement dans `src/config.php` avant de lancer `./run.sh`, ou définir les variables d'environnement `METEO_STATION_ID` et `METEO_SECRET_KEY` sur le conteneur Docker.
 
-### B. Configurer l'application mobile **WSLink** (station Bresser)
+### B. Configurer l'application mobile **WSLink** (écran « Serveur météo → Autre serveur »)
 
-Dans l'application **WSLink** connectée à votre station météo Bresser, ouvrez les paramètres de publication vers un **serveur personnalisé (DIY / Custom Server)** et renseignez :
+Dans l'application **WSLink** connectée à votre station météo Bresser, ouvrez **Serveur météo → Autre serveur** (retrouvez aussi ces informations prêtes à copier dans l'onglet **Aide** de la webapp) :
 
 | Champ dans WSLink | Valeur à saisir |
 | :--- | :--- |
-| **État / Activation** | Activé (`ON`) |
-| **Protocole** | `Wunderground` (Weather Underground) |
-| **Serveur / IP / Hôte** | Adresse IP locale ou nom de domaine de votre serveur (ex. `192.168.1.50`) |
-| **Port** | `6584` |
-| **Chemin (Path / URL)** | `/api/meteo.php` |
-| **ID de station (Station ID)** | `1` (correspond à `STATION_ID` dans `src/config.php`) |
-| **Clé / Mot de passe (`Station Key` / `Password`)** | `1` (correspond à `SECRET_KEY` dans `src/config.php`) |
-| **Intervalle d'envoi** | `60` secondes (ou l'intervalle par défaut de la station) |
+| **URL** | `http://<IP_DU_SERVEUR>:6584/api/meteo.php` *(ex. `http://192.168.1.50:6584/api/meteo.php` — l'URL courte `http://192.168.1.50:6584` est également acceptée)* |
+| **ID de la station** | `1` *(correspond à `STATION_ID` dans `src/config.php`)* |
+| **Touche de station** | `1` *(correspond à `SECRET_KEY` dans `src/config.php`)* |
+| **Intervalle de téléchargement** | `1 minute` |
+| **Télécharger** | **Activé** (basculer l'interrupteur à droite) |
+| **Validation** | Appuyer sur le bouton **Économiser** en bas de l'écran |
 
-> **Important :** Certaines versions de WSLink n'ajoutent pas automatiquement le `/` initial ou exigent le chemin exact `/api/meteo.php` (sans `?` à la fin, l'application ajoutant elle-même `?ID=...&PASSWORD=...&tempf=...`).
+> **Note de compatibilité :** Le conteneur Apache redirige automatiquement vers `/api/meteo.php` les chemins standards ajoutés par les différents firmwares Bresser (`/weatherstation/updateweatherstation.php` en protocole Wunderground et `/data/upload.php` en protocole natif WSLink).
 
 ---
 

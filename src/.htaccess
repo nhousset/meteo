@@ -1,0 +1,7 @@
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Rediriger vers api/meteo.php tout chemin standard ajouté automatiquement par WSLink / Bresser
+    RewriteRule (^|/)weatherstation/updateweatherstation\.php$ api/meteo.php [L,QSA]
+    RewriteRule ^api/meteo\.php/.+$ api/meteo.php [L,QSA]
+</IfModule>

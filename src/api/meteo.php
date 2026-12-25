@@ -28,23 +28,30 @@ if ($method !== 'GET' && $method !== 'POST') {
 // Fusion des paramètres GET et POST (GET prioritaire s'il est présent)
 $payload = array_merge($_POST, $_GET);
 
-// Extraction du jeton d'authentification (PASSWORD Wunderground, token personnalisé ou PASSKEY Ecowitt)
+// Extraction du jeton d'authentification ("Touche de station" : PASSWORD Wunderground, wspw WSLink, token ou PASSKEY Ecowitt)
 $providedToken = '';
-foreach (['PASSWORD', 'token', 'password', 'PASSKEY', 'passkey'] as $authKey) {
-    if (isset($payload[$authKey]) && is_string($payload[$authKey]) && $payload[$authKey] !== '') {
-        $providedToken = $payload[$authKey];
+foreach (['PASSWORD', 'wspw', 'token', 'password', 'PASSKEY', 'passkey'] as $authKey) {
+    if (isset($payload[$authKey]) && is_scalar($payload[$authKey]) && (string) $payload[$authKey] !== '') {
+        $providedToken = (string) $payload[$authKey];
         break;
     }
 }
 
-// Validation de l'identifiant de station (ID Wunderground) s'il est présent dans la requête
+// Extraction de l'identifiant de station s'il est transmis (ID Wunderground ou wsid WSLink)
+$providedStationId = null;
+foreach (['ID', 'wsid'] as $idKey) {
+    if (isset($payload[$idKey]) && is_scalar($payload[$idKey]) && (string) $payload[$idKey] !== '') {
+        $providedStationId = (string) $payload[$idKey];
+        break;
+    }
+}
+
+// Validation de l'identifiant de station s'il est présent dans la requête
 if (
     defined('STATION_ID')
     && (string) STATION_ID !== ''
-    && isset($payload['ID'])
-    && is_scalar($payload['ID'])
-    && (string) $payload['ID'] !== ''
-    && !hash_equals((string) STATION_ID, (string) $payload['ID'])
+    && $providedStationId !== null
+    && !hash_equals((string) STATION_ID, $providedStationId)
 ) {
     http_response_code(403);
     header('Content-Type: text/plain; charset=UTF-8');
@@ -195,22 +202,28 @@ try {
     }
 
     // --- Extraction et conversion des mesures en unités métriques ---
+    // En protocole natif WSLink, t1cn=0 indique que le capteur extérieur (Type 1) est déconnecté
+    $wslinkOutdoorConnected = !isset($payload['t1cn']) || (string) $payload['t1cn'] === '1';
 
     // Température extérieure (°C)
     $tempF = extraireFlottant($payload, ['tempf'], -130.0, 160.0);
-    $tempC = $tempF !== null
-        ? fahrenheitVersCelsius($tempF)
-        : (($rawTempC = extraireFlottant($payload, ['tempc'], -90.0, 70.0)) !== null ? round($rawTempC, 1) : null);
+    if ($tempF !== null) {
+        $tempC = fahrenheitVersCelsius($tempF);
+    } elseif (($rawTempC = extraireFlottant($payload, $wslinkOutdoorConnected ? ['tempc', 't1tem'] : ['tempc'], -90.0, 70.0)) !== null) {
+        $tempC = round($rawTempC, 1);
+    } else {
+        $tempC = null;
+    }
 
     // Humidité relative extérieure (%)
-    $humRaw = extraireFlottant($payload, ['humidity'], 0.0, 100.0);
+    $humRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['humidity', 't1hum'] : ['humidity'], 0.0, 100.0);
     $humidity = $humRaw !== null ? round($humRaw, 1) : null;
 
-    // Point de rosée (°C) - utilise dewptf si fourni, sinon calcul Magnus-Tetens si temp & hum disponibles
+    // Point de rosée (°C) - utilise dewptf / t1dew si fourni, sinon calcul Magnus-Tetens si temp & hum disponibles
     $dewF = extraireFlottant($payload, ['dewptf'], -130.0, 160.0);
     if ($dewF !== null) {
         $dewC = fahrenheitVersCelsius($dewF);
-    } elseif (($rawDewC = extraireFlottant($payload, ['dewptc'], -90.0, 70.0)) !== null) {
+    } elseif (($rawDewC = extraireFlottant($payload, $wslinkOutdoorConnected ? ['dewptc', 't1dew'] : ['dewptc'], -90.0, 70.0)) !== null) {
         $dewC = round($rawDewC, 1);
     } elseif ($tempC !== null && $humidity !== null && $humidity > 0.0) {
         $alpha = ((17.27 * $tempC) / (237.7 + $tempC)) + log($humidity / 100.0);
@@ -223,52 +236,66 @@ try {
     $baroIn = extraireFlottant($payload, ['baromin', 'baromrelin', 'baromabsin'], 15.0, 36.0);
     $pressureHpa = $baroIn !== null
         ? inHgVersHpa($baroIn)
-        : (($rawHpa = extraireFlottant($payload, ['baromhpa'], 500.0, 1150.0)) !== null ? round($rawHpa, 1) : null);
+        : (($rawHpa = extraireFlottant($payload, ['baromhpa', 'rbar'], 500.0, 1150.0)) !== null ? round($rawHpa, 1) : null);
 
-    // Vitesse moyenne du vent (km/h)
+    // Vitesse moyenne du vent (km/h) : mph (Wunderground) ou m/s (t1ws WSLink -> * 3.6)
     $windMph = extraireFlottant($payload, ['windspeedmph'], 0.0, 300.0);
-    $windKmh = $windMph !== null
-        ? mphVersKmh($windMph)
-        : (($rawWindKmh = extraireFlottant($payload, ['windspeedkmh'], 0.0, 500.0)) !== null ? round($rawWindKmh, 1) : null);
+    if ($windMph !== null) {
+        $windKmh = mphVersKmh($windMph);
+    } elseif ($wslinkOutdoorConnected && ($windMs = extraireFlottant($payload, ['t1ws'], 0.0, 150.0)) !== null) {
+        $windKmh = round($windMs * 3.6, 1);
+    } elseif (($rawWindKmh = extraireFlottant($payload, ['windspeedkmh'], 0.0, 500.0)) !== null) {
+        $windKmh = round($rawWindKmh, 1);
+    } else {
+        $windKmh = null;
+    }
 
-    // Rafales de vent (km/h)
+    // Rafales de vent (km/h) : mph (Wunderground) ou m/s (t1wgust WSLink -> * 3.6)
     $gustMph = extraireFlottant($payload, ['windgustmph'], 0.0, 350.0);
-    $gustKmh = $gustMph !== null
-        ? mphVersKmh($gustMph)
-        : (($rawGustKmh = extraireFlottant($payload, ['windgustkmh'], 0.0, 550.0)) !== null ? round($rawGustKmh, 1) : null);
+    if ($gustMph !== null) {
+        $gustKmh = mphVersKmh($gustMph);
+    } elseif ($wslinkOutdoorConnected && ($gustMs = extraireFlottant($payload, ['t1wgust'], 0.0, 180.0)) !== null) {
+        $gustKmh = round($gustMs * 3.6, 1);
+    } elseif (($rawGustKmh = extraireFlottant($payload, ['windgustkmh'], 0.0, 550.0)) !== null) {
+        $gustKmh = round($rawGustKmh, 1);
+    } else {
+        $gustKmh = null;
+    }
 
     // Direction du vent (0 à 359°)
-    $dirRaw = extraireFlottant($payload, ['winddir'], 0.0, 360.0);
+    $dirRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['winddir', 't1wdir'] : ['winddir'], 0.0, 360.0);
     $windDir = $dirRaw !== null ? (((int) round($dirRaw)) % 360) : null;
 
     // Précipitations cumulées du jour (mm) et taux horaire (mm/h)
     $dailyRainIn = extraireFlottant($payload, ['dailyrainin'], 0.0, 200.0);
     $dailyRainMm = $dailyRainIn !== null
         ? poucesVersMm($dailyRainIn)
-        : (($rawDailyMm = extraireFlottant($payload, ['dailyrainmm'], 0.0, 5000.0)) !== null ? round($rawDailyMm, 2) : null);
+        : (($rawDailyMm = extraireFlottant($payload, $wslinkOutdoorConnected ? ['dailyrainmm', 't1raindy'] : ['dailyrainmm'], 0.0, 5000.0)) !== null ? round($rawDailyMm, 2) : null);
 
     $rainRateIn = extraireFlottant($payload, ['rainin', 'rainratein', 'hourlyrainin'], 0.0, 100.0);
     $rainRateMm = $rainRateIn !== null
         ? poucesVersMm($rainRateIn)
-        : (($rawRateMm = extraireFlottant($payload, ['rainmm'], 0.0, 2500.0)) !== null ? round($rawRateMm, 2) : null);
+        : (($rawRateMm = extraireFlottant($payload, $wslinkOutdoorConnected ? ['rainmm', 't1rainra'] : ['rainmm'], 0.0, 2500.0)) !== null ? round($rawRateMm, 2) : null);
 
     // Capteurs complémentaires optionnels (intérieur, UV, rayonnement solaire)
     $inTempF = extraireFlottant($payload, ['indoortempf', 'tempinf'], -50.0, 150.0);
-    $indoorTempC = $inTempF !== null ? fahrenheitVersCelsius($inTempF) : null;
+    $indoorTempC = $inTempF !== null
+        ? fahrenheitVersCelsius($inTempF)
+        : (($rawInTempC = extraireFlottant($payload, ['intem'], -50.0, 70.0)) !== null ? round($rawInTempC, 1) : null);
 
-    $inHumRaw = extraireFlottant($payload, ['indoorhumidity', 'humidityin'], 0.0, 100.0);
+    $inHumRaw = extraireFlottant($payload, ['indoorhumidity', 'humidityin', 'inhum'], 0.0, 100.0);
     $indoorHumidity = $inHumRaw !== null ? round($inHumRaw, 1) : null;
 
-    $uvRaw = extraireFlottant($payload, ['UV', 'uv'], 0.0, 25.0);
+    $uvRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['UV', 'uv', 't1uvi'] : ['UV', 'uv'], 0.0, 25.0);
     $uvIndex = $uvRaw !== null ? round($uvRaw, 1) : null;
 
-    $solarRaw = extraireFlottant($payload, ['solarradiation'], 0.0, 2500.0);
+    $solarRaw = extraireFlottant($payload, $wslinkOutdoorConnected ? ['solarradiation', 'solar_radiation', 't1solrad'] : ['solarradiation', 'solar_radiation'], 0.0, 2500.0);
     $solarWm2 = $solarRaw !== null ? round($solarRaw, 1) : null;
 
     // Identifiant station optionnel (sans caractères spéciaux)
     $stationId = null;
-    if (isset($payload['ID']) && is_string($payload['ID']) && $payload['ID'] !== '') {
-        $stationId = substr(preg_replace('/[^a-zA-Z0-9_-]/', '', $payload['ID']) ?? '', 0, 64);
+    if ($providedStationId !== null) {
+        $stationId = substr(preg_replace('/[^a-zA-Z0-9_-]/', '', $providedStationId) ?? '', 0, 64);
     }
 
     $dateStr = date('Y-m-d', $now);

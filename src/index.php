@@ -4,6 +4,16 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 
+// Si la station Bresser envoie les données directement sur l'URL racine (ex: http://IP:6584/?ID=1&PASSWORD=1&...),
+// déléguer immédiatement le traitement à l'endpoint d'ingestion api/meteo.php.
+if (
+    isset($_GET['PASSWORD']) || isset($_GET['wspw']) || isset($_GET['PASSKEY'])
+    || isset($_POST['PASSWORD']) || isset($_POST['wspw']) || isset($_POST['PASSKEY'])
+) {
+    require __DIR__ . '/api/meteo.php';
+    exit;
+}
+
 $todayDate = date('Y-m-d');
 $stationTitle = htmlspecialchars(STATION_NAME, ENT_QUOTES, 'UTF-8');
 $stationIdVal = htmlspecialchars((string) STATION_ID, ENT_QUOTES, 'UTF-8');
@@ -371,17 +381,17 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
             <div class="tab-panel" id="panel-aide" role="tabpanel" aria-labelledby="tab-aide" hidden>
                 <div class="help-layout">
                     <section class="help-card" aria-labelledby="help-params-title">
-                        <h2 id="help-params-title">Paramètres à saisir dans l'application WSLink</h2>
+                        <h2 id="help-params-title">Serveur météo → Autre serveur (WSLink)</h2>
                         <p class="help-lead">
-                            Recopiez ces valeurs dans la section <strong>Serveur personnalisé (DIY / Custom Server)</strong> de votre application Bresser <strong>WSLink</strong>.
+                            Valeurs exactes à renseigner dans l'écran <strong>Autre serveur</strong> de l'application <strong>WSLink</strong> :
                         </p>
 
                         <div class="config-list">
-                            <!-- URL complète -->
+                            <!-- Champ 1 : URL -->
                             <div class="config-row config-row-full config-row-highlight">
                                 <div class="config-meta">
-                                    <span class="config-label">URL complète d'ingestion</span>
-                                    <span class="config-hint">Adresse complète du point d'entrée de réception météo</span>
+                                    <span class="config-label">URL</span>
+                                    <span class="config-hint">Utilisez l'adresse IP locale ou le nom de domaine de votre serveur</span>
                                 </div>
                                 <div class="config-value-group">
                                     <code class="config-code" id="cfg-full-url"><?= $fullEndpointUrlSafe ?></code>
@@ -389,10 +399,10 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
                                 </div>
                             </div>
 
-                            <!-- ID de la station -->
+                            <!-- Champ 2 : ID de la station -->
                             <div class="config-row config-row-highlight">
                                 <div class="config-meta">
-                                    <span class="config-label">ID de la station (Station ID)</span>
+                                    <span class="config-label">ID de la station</span>
                                     <span class="config-hint">Identifiant configuré dans src/config.php</span>
                                 </div>
                                 <div class="config-value-group">
@@ -401,11 +411,11 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
                                 </div>
                             </div>
 
-                            <!-- Clé / Mot de passe (Key) -->
+                            <!-- Champ 3 : Touche de station -->
                             <div class="config-row config-row-highlight">
                                 <div class="config-meta">
-                                    <span class="config-label">Clé secrète (Station Key / Password)</span>
-                                    <span class="config-hint">Mot de passe configuré dans src/config.php</span>
+                                    <span class="config-label">Touche de station</span>
+                                    <span class="config-hint">Clé secrète (Station Key) configurée dans src/config.php</span>
                                 </div>
                                 <div class="config-value-group">
                                     <code class="config-code" id="cfg-secret-key"><?= $secretKeyVal ?></code>
@@ -413,65 +423,52 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
                                 </div>
                             </div>
 
-                            <!-- Protocole -->
+                            <!-- Champ 4 : Intervalle de téléchargement -->
                             <div class="config-row">
                                 <div class="config-meta">
-                                    <span class="config-label">Protocole</span>
-                                    <span class="config-hint">Type de serveur dans WSLink</span>
+                                    <span class="config-label">Intervalle de téléchargement</span>
+                                    <span class="config-hint">Fréquence d'envoi recommandée</span>
                                 </div>
                                 <div class="config-value-group">
-                                    <code class="config-code" id="cfg-protocol">Wunderground</code>
-                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-protocol">Copier</button>
+                                    <code class="config-code" id="cfg-interval">1 minute</code>
                                 </div>
                             </div>
 
-                            <!-- Serveur / IP / Hôte -->
+                            <!-- Champ 5 : Télécharger -->
                             <div class="config-row">
                                 <div class="config-meta">
-                                    <span class="config-label">Serveur / IP / Hôte (Server / Host)</span>
-                                    <span class="config-hint">Sans http:// ni chemin</span>
+                                    <span class="config-label">Télécharger</span>
+                                    <span class="config-hint">Interrupteur en bas du formulaire</span>
                                 </div>
                                 <div class="config-value-group">
-                                    <code class="config-code" id="cfg-host"><?= $hostOnlySafe ?></code>
-                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-host">Copier</button>
+                                    <code class="config-code">Activé (ON)</code>
                                 </div>
                             </div>
 
-                            <!-- Port -->
-                            <div class="config-row">
+                            <!-- Alternative URL courte (sans chemin) -->
+                            <div class="config-row config-row-full">
                                 <div class="config-meta">
-                                    <span class="config-label">Port</span>
-                                    <span class="config-hint">Port HTTP du serveur (6584 par défaut)</span>
+                                    <span class="config-label">URL courte alternative (si WSLink refuse le chemin /api/meteo.php)</span>
+                                    <span class="config-hint">Le serveur accepte aussi l'URL racine et redirige automatiquement les chemins Bresser</span>
                                 </div>
                                 <div class="config-value-group">
-                                    <code class="config-code" id="cfg-port"><?= $portOnlySafe ?></code>
-                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-port">Copier</button>
-                                </div>
-                            </div>
-
-                            <!-- Chemin / Path -->
-                            <div class="config-row">
-                                <div class="config-meta">
-                                    <span class="config-label">Chemin (Path / URL)</span>
-                                    <span class="config-hint">Chemin vers le script d'ingestion</span>
-                                </div>
-                                <div class="config-value-group">
-                                    <code class="config-code" id="cfg-path"><?= $endpointPathSafe ?></code>
-                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-path">Copier</button>
+                                    <code class="config-code" id="cfg-base-url"><?= htmlspecialchars($scheme . '://' . $rawHttpHost, ENT_QUOTES, 'UTF-8') ?></code>
+                                    <button type="button" class="btn btn-copy" data-copy-target="cfg-base-url">Copier</button>
                                 </div>
                             </div>
                         </div>
                     </section>
 
                     <aside class="help-card" aria-labelledby="help-guide-title">
-                        <h2 id="help-guide-title">Étapes dans WSLink</h2>
-                        <p class="help-lead">Configuration rapide depuis votre smartphone connecté à la station Bresser :</p>
+                        <h2 id="help-guide-title">Étapes sur l'écran « Autre serveur »</h2>
+                        <p class="help-lead">Procédure exacte dans l'application mobile WSLink :</p>
 
                         <ol class="help-steps">
-                            <li>Ouvrez l'application <strong>WSLink</strong> et accédez aux paramètres de votre station météo, puis à la rubrique <strong>Serveur personnalisé (DIY / Custom Server)</strong>.</li>
-                            <li>Activez l'envoi et sélectionnez le protocole <code>Wunderground</code>.</li>
-                            <li>Renseignez le <strong>Serveur / IP</strong>, le <strong>Port</strong> et le <strong>Chemin</strong> (ou l'<strong>URL complète</strong> selon la version de l'application).</li>
-                            <li>Saisissez <strong>Station ID</strong> = <code><?= $stationIdVal ?></code> et <strong>Station Key / Password</strong> = <code><?= $secretKeyVal ?></code>, choisissez un intervalle (ex. <code>60 s</code>) puis enregistrez.</li>
+                            <li>Dans <strong>Serveur météo → Autre serveur</strong>, collez l'adresse dans le champ <strong>URL</strong> (vérifiez qu'elle contient bien l'IP locale du serveur, ex. <code>http://192.168.1.x:6584/api/meteo.php</code>, et non <code>localhost</code>).</li>
+                            <li>Dans <strong>ID de la station</strong>, saisissez <code><?= $stationIdVal ?></code>.</li>
+                            <li>Dans <strong>Touche de station</strong>, saisissez <code><?= $secretKeyVal ?></code>.</li>
+                            <li>Laissez <strong>Intervalle de téléchargement</strong> sur <code>1 minute</code>.</li>
+                            <li>Activez l'interrupteur <strong>Télécharger</strong> (curseur à droite), puis appuyez sur le bouton noir <strong>Économiser</strong> en bas de l'écran pour enregistrer.</li>
                         </ol>
 
                         <div class="curl-block">
@@ -1140,26 +1137,28 @@ $curlCommandSafe = htmlspecialchars('curl -i "' . $curlSampleUrl . '"', ENT_QUOT
         tabAide.addEventListener('click', () => activerOnglet('aide'));
 
         /**
-         * Affine les champs URL / Hôte / Port / Chemin de l'onglet Aide à partir de l'adresse réelle du navigateur.
+         * Affine les champs URL de l'onglet Aide à partir de l'adresse réelle ouverte dans le navigateur.
          */
         function initialiserInfosUrlAide() {
             try {
                 const endpointUrl = new URL('api/meteo.php', window.location.href);
                 const fullUrl = endpointUrl.origin + endpointUrl.pathname;
-                const host = endpointUrl.hostname;
-                const port = endpointUrl.port || (endpointUrl.protocol === 'https:' ? '443' : '80');
-                const path = endpointUrl.pathname;
+                const baseUrl = endpointUrl.origin;
 
                 const stationId = (document.getElementById('cfg-station-id')?.textContent || '').trim();
                 const secretKey = (document.getElementById('cfg-secret-key')?.textContent || '').trim();
 
-                document.getElementById('cfg-full-url').textContent = fullUrl;
-                document.getElementById('cfg-host').textContent = host;
-                document.getElementById('cfg-port').textContent = port;
-                document.getElementById('cfg-path').textContent = path;
+                const fullEl = document.getElementById('cfg-full-url');
+                const baseEl = document.getElementById('cfg-base-url');
+                const curlEl = document.getElementById('cfg-curl');
 
-                const sampleQuery = `?ID=${encodeURIComponent(stationId)}&PASSWORD=${encodeURIComponent(secretKey)}&dateutc=now&tempf=68.9&humidity=58&dewptf=53.6&baromin=29.98&windspeedmph=7.5&windgustmph=14.2&winddir=245&rainin=0.00&dailyrainin=0.12&action=updateraw`;
-                document.getElementById('cfg-curl').textContent = `curl -i "${fullUrl}${sampleQuery}"`;
+                if (fullEl) fullEl.textContent = fullUrl;
+                if (baseEl) baseEl.textContent = baseUrl;
+
+                if (curlEl) {
+                    const sampleQuery = `?ID=${encodeURIComponent(stationId)}&PASSWORD=${encodeURIComponent(secretKey)}&dateutc=now&tempf=68.9&humidity=58&dewptf=53.6&baromin=29.98&windspeedmph=7.5&windgustmph=14.2&winddir=245&rainin=0.00&dailyrainin=0.12&action=updateraw`;
+                    curlEl.textContent = `curl -i "${fullUrl}${sampleQuery}"`;
+                }
             } catch (_) {
                 // Conserver les valeurs pré-remplies côté PHP en cas d'erreur
             }

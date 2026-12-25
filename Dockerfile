@@ -6,6 +6,11 @@ RUN a2enmod rewrite headers
 # Autoriser la prise en compte des fichiers .htaccess (notamment src/data/.htaccess)
 RUN sed -ri 's/AllowOverride None/AllowOverride All/g' /etc/apache2/apache2.conf
 
+# Router automatiquement les chemins standards ajoutés par les firmwares Bresser / WSLink ("Autre serveur")
+RUN printf 'AliasMatch "(^|/)(weatherstation/updateweatherstation|data/upload)\\.php$" "/var/www/html/api/meteo.php"\n' \
+    > /etc/apache2/conf-available/wslink-compat.conf \
+    && a2enconf wslink-compat
+
 # Configuration PHP de production (aucun affichage d'erreur brut côté client, fuseau Europe/Paris)
 RUN printf "display_errors = Off\nlog_errors = On\ndate.timezone = Europe/Paris\nexpose_php = Off\n" \
     > /usr/local/etc/php/conf.d/meteo.ini
