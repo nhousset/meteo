@@ -1,29 +1,62 @@
 # Station Météo Bresser (WSLink) — Serveur PHP 8.3 & Base SQLite 3 intégrée
 
-Serveur autonome et léger écrit en **PHP 8.3 vanilla** (zéro framework, zéro dépendance Composer) avec **base de données SQLite 3 intégrée directement dans l'image Docker** (`pdo_sqlite` en mode `WAL`) pour réceptionner, convertir en unités métriques, archiver, sauvegarder/restaurer (**Download / Upload**) et visualiser les relevés d'une station météo **Bresser** via l'application mobile **WSLink**.
+Serveur autonome et léger écrit en **PHP 8.3 vanilla** (zéro framework, zéro dépendance Composer) avec **base de données SQLite 3 intégrée directement dans l'image Docker** (`pdo_sqlite` en mode `WAL`) pour réceptionner, convertir en unités métriques, archiver, comparer aux **prévisions météo à 14 jours**, sauvegarder/restaurer (**Download / Upload**) et visualiser les relevés d'une station météo **Bresser** via l'application mobile **WSLink**.
+
+![Aperçu du tableau de bord — Onglet Actuel](docs/screenshots/actuel.png)
 
 ---
 
-## 1. Présentation et arborescence du projet
+## 1. Aperçu de l'interface (Captures d'écran)
+
+### Tableau mensuel quotidien — Colonnes côte à côte « Relevé | Prévu »
+Comparaison jour par jour entre les mesures réelles de la station et les prévisions archivées automatiquement la veille (**Soleil**, **Tempé. min**, **Tempé. max**, **Tempé. moy.**, **Précip.** et **Rafale max**), avec badges d'écart thermique (`ΔT`) et ligne récapitulative **`Moy. / Cumul mois`** :
+
+![Tableau mensuel par journée avec colonnes Relevé et Prévu côte à côte](docs/screenshots/tableaux-mensuel.png)
+
+### Tableau horaire (30 min / 1 h) & Fiche climatologique du jour
+Fiche résumé quotidienne (extrêmes, **records du mois**, cumul maxi sur 1 h glissante, **DJU Chauffe / Froid base 18 °C**, prévision archivée), graphique d'amplitudes **Tn / Tx** sur 14 jours et relevés détaillés tranche par tranche :
+
+![Tableau horaire et résumé climatologique quotidien](docs/screenshots/tableaux-horaire.png)
+
+### Prévisions météo à 14 jours (Champagne-sur-Seine, 77430)
+Courbe de tendance à 14 jours (**Tn**, **Tx** et **pluie prévue**) et cartes journalières avec suivi du réel en cours et archivage quotidien automatique dans SQLite :
+
+![Prévisions météo à 14 jours — Champagne-sur-Seine](docs/screenshots/previsions.png)
+
+### Vent & Rose des vents · Courbes d'évolution
+
+| Onglet **Vent** (jauges, boussole & rose à 16 secteurs) | Onglet **Évolution** (courbes Jour / Semaine / Mois) |
+| :---: | :---: |
+| ![Onglet Vent et rose des vents](docs/screenshots/vent.png) | ![Onglet Évolution Chart.js](docs/screenshots/evolution.png) |
+
+### Sauvegarde SQLite à chaud & Aide (WSLink + API JSON locale)
+
+| Onglet **Sauvegarde** (Download `VACUUM INTO` & Upload / Fusion) | Onglet **Aide** (configuration WSLink `:6585` & API `/api/live.php`) |
+| :---: | :---: |
+| ![Onglet Sauvegarde SQLite](docs/screenshots/sauvegarde.png) | ![Onglet Aide et API JSON locale](docs/screenshots/aide.png) |
+
+---
+
+## 2. Présentation et arborescence du projet
 
 ### Fonctionnalités principales
 - **Base de données SQLite 3 embarquée (`src/data/meteo.sqlite`)** :
-  - Embarquée nativement dans le conteneur `php:8.3-apache` (aucun serveur MySQL/PostgreSQL externe à gérer).
+  - Intégrée nativement dans le conteneur `php:8.3-apache` (aucun serveur MySQL/PostgreSQL externe à gérer).
   - Journalisation **`WAL` (Write-Ahead Logging)** pour supporter simultanément l'écriture continue de la station météo et la lecture ou l'export depuis le dashboard.
-  - Tables indexées (`readings`, `daily_stats`, `meta`) offrant des requêtes instantanées sur les statistiques **Jour / Mois / Année**, la rose des vents à 16 secteurs et les courbes d'évolution.
+  - Tables indexées (`readings`, `daily_stats`, `forecasts`, `meta`) offrant des requêtes instantanées sur les statistiques **Jour / Mois / Année**, la rose des vents à 16 secteurs et les tableaux climatologiques.
   - **Migration automatique** : si d'anciens fichiers `src/data/history/*.jsonl` sont présents lors du premier démarrage, ils sont automatiquement importés une seule fois dans SQLite.
 - **Mécanisme complet de Sauvegarde & Restauration (Download / Upload)** :
   - Onglet dédié **Sauvegarde** dans l'application web (`src/api/backup.php`).
   - **Téléchargement à chaud (Download)** : génère une archive `.sqlite` atomique, défragmentée et cohérente via `VACUUM INTO` sans interrompre l'acquisition WSLink.
   - **Importation / Restauration (Upload)** : vérifie la signature binaire SQLite 3, exécute `PRAGMA integrity_check`, crée automatiquement une copie de sécurité locale (`meteo.sqlite.bak`) restaurable en un clic, puis importe les relevés au choix en mode **Fusion** (recommandé, sans perte des relevés récents) ou **Remplacement complet**.
 - **Ingestion locale 100 % compatible Bresser / WSLink** :
-  - Port **HTTPS `6585`** compatible avec les puces Wi-Fi Bresser (`@SECLEVEL=1`, certificat RSA-2048 auto-signé et suites `AES128-SHA` / `AES256-SHA`) et port **HTTP `6584`** pour le dashboard web.
+  - Port **HTTPS `6585`** compatible avec les puces Wi-Fi Bresser (`@SECLEVEL=1`, certificat RSA-2048 auto-signé et suites `AES128-SHA` / `AES256-SHA`) et port **HTTP `6584`** pour le tableau de bord web.
   - Supporte le format natif **WSLink** (`/data/upload.php?wsid=...&wspw=...`), le protocole **Wunderground** (`/weatherstation/updateweatherstation.php?ID=...&PASSWORD=...`) et **Ecowitt (`POST`)**.
-- **Prévisions météo à 14 jours & Historique « Prévision vs Réel » (Champagne-sur-Seine, 77430)** :
+- **Prévisions météo à 14 jours & Historique « Relevé vs Prévu » (Champagne-sur-Seine, 77430)** :
   - Récupération automatique à 14 jours via Open-Meteo (sans clé API) configurée sur **Champagne-sur-Seine (77430, France)** (`48.3979°N, 2.7979°E`).
-  - **Archivage et figeage quotidien automatique dans SQLite (`forecasts`)** : chaque jour, la prévision (ciel, durée d'ensoleillement, pluie et probabilité, Tn/Tx, rafales) est sauvegardée puis **figée** dès que la journée débute afin d'offrir dans le tableau quotidien une comparaison fidèle **Prévision vs Réel**.
+  - **Archivage et figeage quotidien automatique dans SQLite (`forecasts`)** : chaque jour, la prévision (ciel, durée d'ensoleillement, pluie et probabilité, Tn, Tx, Tmoy, rafales) est sauvegardée puis **figée** dès que la journée débute afin d'alimenter les colonnes côte à côte **`Relevé` | `Prévu`** du tableau mensuel.
 - **Tableau de bord Mode Sombre (8 onglets)** :
-  - **Actuel**, **Vent**, **Intérieur**, **Évolution** (Jour / Semaine / Mois via Chart.js), **Tableaux** (tableau demi-horaire/horaire, tableau mensuel par journée avec **comparaison Prévision vs Réel**, fiche résumé avec records du mois, cumul maxi 1 h et **DJU Chauffe/Froid base 18 °C**), **Prévisions** (14 jours à Champagne-sur-Seine), **Sauvegarde** (Download / Upload SQLite) et **Aide** (paramètres WSLink + API locale + diagnostic).
+  - **Actuel**, **Vent**, **Intérieur**, **Évolution** (Jour / Semaine / Mois via Chart.js), **Tableaux** (tableau demi-horaire/horaire + fiche résumé DJU & records, et tableau mensuel par journée avec colonnes **`Relevé` | `Prévu`** côte à côte), **Prévisions** (14 jours à Champagne-sur-Seine), **Sauvegarde** (Download / Upload SQLite) et **Aide** (paramètres WSLink + API locale + diagnostic).
 
 ### Arborescence du dépôt
 
@@ -31,8 +64,10 @@ Serveur autonome et léger écrit en **PHP 8.3 vanilla** (zéro framework, zéro
 meteo/
 ├── .gitignore               # Ignore les bases SQLite runtime (*.sqlite, *-wal, *-shm, *.bak)
 ├── Dockerfile               # Image php:8.3-apache + SQLite 3 + SSL :443 Bresser + upload 128 Mo
-├── README.md                # Documentation complète d'installation, WSLink, sauvegarde et Git
+├── README.md                # Documentation complète illustrée (installation, WSLink, API, Git)
 ├── run.sh                   # Script exécutable de build et lancement Docker (ports 6584 et 6585)
+├── docs/
+│   └── screenshots/         # Captures d'écran des différents onglets de l'application
 └── src/
     ├── config.php           # Identifiants (1 / 1), Champagne-sur-Seine (77430), chemin SQLite, rétention
     ├── db.php               # Connexion PDO SQLite 3 (WAL), tables readings, daily_stats, forecasts, meta
@@ -41,12 +76,12 @@ meteo/
     ├── api/
     │   ├── meteo.php        # Endpoint d'ingestion WSLink / Wunderground (GET) & Ecowitt (POST)
     │   ├── data.php         # Endpoint JSON alimentant les jauges, bilans et graphiques depuis SQLite
-    │   ├── tableaux.php     # Endpoint SQLite des tableaux horaires/mensuels, Prévu vs Réel, records et DJU
+    │   ├── tableaux.php     # Endpoint SQLite des tableaux horaires/mensuels (Relevé | Prévu, records, DJU)
     │   ├── previsions.php   # Endpoint JSON des prévisions à 14 jours (Champagne-sur-Seine, 77430)
     │   ├── live.php         # Endpoint JSON local pour applications tierces (CORS, ?fields=..., ?flat=1)
     │   └── backup.php       # Endpoint de sauvegarde (Download VACUUM INTO) et restauration (Upload)
     ├── assets/
-    │   └── style.css        # Feuille de style mode sombre (mobile-first)
+    │   └── style.css        # Feuille de style mode sombre (mobile-first, cache-busting MD5 auto)
     └── data/
         ├── .htaccess        # Protection Apache : Require all denied (bloque l'accès direct à *.sqlite)
         ├── meteo.sqlite     # (généré dans le volume persistant) Base de données SQLite 3 principale
@@ -55,11 +90,11 @@ meteo/
 
 ---
 
-## 2. Configuration (`src/config.php` et application WSLink)
+## 3. Configuration (`src/config.php` et application WSLink)
 
 ### A. Configurer le serveur (`src/config.php`)
 
-Par défaut, `STATION_ID` et `SECRET_KEY` sont configurés à `1` et `1` dans `src/config.php` :
+Par défaut, `STATION_ID` et `SECRET_KEY` sont configurés à `1` et `1` et la localisation des prévisions est réglée sur **Champagne-sur-Seine (77430, France)** dans `src/config.php` :
 
 ```php
 define('STATION_ID', getenv('METEO_STATION_ID') !== false && getenv('METEO_STATION_ID') !== '' ? getenv('METEO_STATION_ID') : '1');
@@ -69,6 +104,11 @@ const STATION_NAME = 'Station Météo Bresser';
 const TIMEZONE = 'Europe/Paris';
 const DB_FILE = DATA_DIR . '/meteo.sqlite';
 const RETENTION_DAYS = 3650; // 10 ans d'historique conservés par défaut
+
+// Prévisions météo à 14 jours (Open-Meteo, sans clé API)
+const FORECAST_LOCATION_NAME = 'Champagne-sur-Seine (77430, France)';
+const FORECAST_LATITUDE = 48.3979;
+const FORECAST_LONGITUDE = 2.7979;
 ```
 
 ### B. Configurer l'application mobile **WSLink** (écran « Serveur météo → Autre serveur »)
@@ -90,7 +130,7 @@ Dans l'application **WSLink** connectée à votre station météo Bresser, ouvre
 
 ---
 
-## 3. Lancement rapide, Sauvegarde SQLite et tests `curl`
+## 4. Lancement rapide, Sauvegarde SQLite et tests `curl`
 
 ### Démarrer le serveur avec Docker
 
@@ -140,7 +180,7 @@ curl -i "http://localhost:6584/data/meteo.sqlite"
 
 ---
 
-## 4. Exposer les données vers une autre application locale (`/api/live.php`)
+## 5. Exposer les données vers une autre application locale (`/api/live.php`)
 
 L'endpoint **`GET http://IP_DU_SERVEUR:6584/api/live.php`** (ou **`/api/live`**) permet d'intégrer facilement vos mesures météo dans n'importe quelle application locale (webapp personnelle, Home Assistant, Jeedom, Domoticz, Node-RED, script Python / JS, ESP32…). Les en-têtes **CORS (`Access-Control-Allow-Origin: *`)** sont activés par défaut.
 
@@ -177,7 +217,7 @@ console.log(meteo.values.temperature, meteo.values.humidity, meteo.station.onlin
 
 ---
 
-## 5. Workflow Git (remote)
+## 6. Workflow Git (remote)
 
 La base de données générée à l'exécution (`src/data/meteo.sqlite*`, `src/data/*.bak`) est ignorée par `.gitignore` afin de ne jamais être écrasée lors d'un `git pull`.
 
@@ -194,7 +234,7 @@ cd meteo
 ```bash
 git status
 git add .
-git commit -m "Ajout de l'endpoint API JSON local /api/live.php"
+git commit -m "Mise à jour de la documentation et des captures d'écran"
 git push origin main
 ```
 
