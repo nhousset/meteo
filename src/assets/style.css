@@ -1715,29 +1715,72 @@ body {
     margin-top: 1px;
 }
 
-/* Sous-lignes et badges de comparaison « Prévision vs Réel » dans le tableau quotidien */
-.ic-fc-sub {
-    display: block;
-    margin-top: 0.18rem;
-    font-size: 0.7rem;
-    font-weight: 500;
-    color: #9fb3c6;
-    line-height: 1.2;
+/* Colonnes jumelées côte à côte « Relevé | Prévu » dans le tableau quotidien (.ic-table-daily) */
+.ic-table-daily {
+    font-size: 0.8rem;
 }
 
-.ic-fc-only {
-    font-size: 0.78rem;
-    color: #9fb3c6;
-    font-style: italic;
+.ic-table-daily thead tr.ic-thead-groups th {
+    padding: 0.48rem 0.5rem;
+    background: #0d3656;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 0.75rem;
+}
+
+.ic-table-daily thead tr.ic-thead-sub th {
+    padding: 0.34rem 0.42rem;
+    background: #0a2942;
+    color: #b7cde0;
+    font-size: 0.69rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 2px solid rgba(56, 189, 248, 0.32);
+}
+
+.ic-table-daily thead tr.ic-thead-sub th.is-fc-col {
+    background: #0d3252;
+    color: #7dd3fc;
+}
+
+.ic-table-daily td {
+    padding: 0.46rem 0.48rem;
+}
+
+.ic-table-daily td:first-child,
+.ic-table-daily thead th:first-child {
+    padding-left: 0.72rem;
+}
+
+.ic-table-daily td.is-fc-col {
+    background: rgba(9, 154, 217, 0.065);
+    color: #b8ddf8;
+}
+
+.ic-table-daily th.is-group-end,
+.ic-table-daily td.is-group-end {
+    border-right: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.ic-fc-val {
+    font-weight: 600;
+    color: #b8ddf8;
+}
+
+.ic-fc-prob {
+    display: inline-block;
+    margin-left: 0.18rem;
+    font-size: 0.67rem;
+    color: var(--text-muted);
 }
 
 .ic-delta-pill {
     display: inline-block;
-    margin-left: 0.25rem;
-    padding: 0.04rem 0.32rem;
+    margin-left: 0.22rem;
+    padding: 0.03rem 0.28rem;
     border-radius: 3px;
     font-family: var(--font-mono);
-    font-size: 0.65rem;
+    font-size: 0.63rem;
     font-weight: 700;
     background: rgba(255, 255, 255, 0.08);
     color: var(--text-light);
@@ -1758,28 +1801,38 @@ body {
     color: #7dd3fc;
 }
 
-.ic-sky-cell {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.16rem;
-    text-align: left;
-    line-height: 1.2;
-}
-
 .ic-sky-main {
     display: inline-flex;
     align-items: center;
-    gap: 0.35rem;
-    font-size: 0.8rem;
+    gap: 0.3rem;
+    font-size: 0.77rem;
     font-weight: 600;
-    color: var(--text-white);
+    color: var(--text-light);
 }
 
-.ic-sun-cmp {
-    font-size: 0.71rem;
-    color: #fcd34d;
-    font-weight: 500;
+.ic-table-daily .ic-sector-disc {
+    width: 21px;
+    height: 21px;
+}
+
+.ic-table-daily .ic-gust-cell {
+    gap: 0.38rem;
+}
+
+.ic-tfoot tr {
+    background: #0c2b45 !important;
+    border-top: 2px solid rgba(56, 189, 248, 0.35);
+}
+
+.ic-tfoot td {
+    font-weight: 700;
+    color: #ffffff;
+    padding: 0.56rem 0.48rem;
+}
+
+.ic-tfoot td.is-fc-col {
+    background: rgba(14, 165, 233, 0.14);
+    color: #8be0ff;
 }
 
 .clim-band-fc {

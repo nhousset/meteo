@@ -72,6 +72,9 @@ function formaterLignePrevision(array $row): array
     $code = $row['weather_code'] !== null ? (int) $row['weather_code'] : null;
     $wmo = decrireCodeMeteoWmo($code);
     $dir = $row['wind_dir'] !== null ? (int) $row['wind_dir'] : null;
+    $tn = $row['temp_min'] !== null ? round((float) $row['temp_min'], 1) : null;
+    $tx = $row['temp_max'] !== null ? round((float) $row['temp_max'], 1) : null;
+    $tAvg = ($tn !== null && $tx !== null) ? round(($tn + $tx) / 2.0, 1) : null;
 
     return [
         'date'           => (string) $row['date_local'],
@@ -79,8 +82,9 @@ function formaterLignePrevision(array $row): array
         'weather_label'  => $wmo['label'],
         'weather_icon'   => $wmo['icon'],
         'weather_cat'    => $wmo['category'],
-        'temp_min'       => $row['temp_min'] !== null ? round((float) $row['temp_min'], 1) : null,
-        'temp_max'       => $row['temp_max'] !== null ? round((float) $row['temp_max'], 1) : null,
+        'temp_min'       => $tn,
+        'temp_max'       => $tx,
+        'temp_avg'       => $tAvg,
         'precip_mm'      => $row['precip_mm'] !== null ? round((float) $row['precip_mm'], 1) : null,
         'precip_prob'    => $row['precip_prob'] !== null ? (int) $row['precip_prob'] : null,
         'wind_max'       => $row['wind_max'] !== null ? round((float) $row['wind_max'], 1) : null,

@@ -687,15 +687,32 @@ $tnSum = 0.0;
 $tnCnt = 0;
 $txSum = 0.0;
 $txCnt = 0;
+$tavgSum = 0.0;
+$tavgCnt = 0;
 $mTnMin = null;
 $mTxMax = null;
 $mRainTotal = 0.0;
 $mRainDays = 0;
 $mGustMax = null;
+$mSunTotal = 0.0;
+$mHasSun = false;
 $mDjcTotal = 0.0;
 $mDjfTotal = 0.0;
 
-// Agrégats de comparaison Prévision vs Réel sur le mois
+// Agrégats mensuels côté Prévisions (pour les colonnes Prévu et la ligne de bilan)
+$fcTnSum = 0.0;
+$fcTnCnt = 0;
+$fcTxSum = 0.0;
+$fcTxCnt = 0;
+$fcTavgSum = 0.0;
+$fcTavgCnt = 0;
+$fcRainTotalAll = 0.0;
+$fcHasRainAll = false;
+$fcSunTotalAll = 0.0;
+$fcHasSunAll = false;
+$fcGustMaxAll = null;
+
+// Agrégats de comparaison Prévision vs Réel sur les journées ayant les deux
 $cmpDaysCount = 0;
 $cmpAbsTempErrSum = 0.0;
 $cmpAbsTempErrCnt = 0;
@@ -715,6 +732,32 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
     $ex = $dayExtra[$dIso] ?? null;
     $fc = $mForecastMap[$dIso] ?? null;
 
+    if (is_array($fc)) {
+        if ($fc['temp_min'] !== null) {
+            $fcTnSum += (float) $fc['temp_min'];
+            $fcTnCnt++;
+        }
+        if ($fc['temp_max'] !== null) {
+            $fcTxSum += (float) $fc['temp_max'];
+            $fcTxCnt++;
+        }
+        if ($fc['temp_avg'] !== null) {
+            $fcTavgSum += (float) $fc['temp_avg'];
+            $fcTavgCnt++;
+        }
+        if ($fc['precip_mm'] !== null) {
+            $fcRainTotalAll = round($fcRainTotalAll + (float) $fc['precip_mm'], 1);
+            $fcHasRainAll = true;
+        }
+        if ($fc['sunshine_hours'] !== null) {
+            $fcSunTotalAll = round($fcSunTotalAll + (float) $fc['sunshine_hours'], 1);
+            $fcHasSunAll = true;
+        }
+        if ($fc['gust_max'] !== null) {
+            $fcGustMaxAll = $fcGustMaxAll === null ? (float) $fc['gust_max'] : max($fcGustMaxAll, (float) $fc['gust_max']);
+        }
+    }
+
     if (!is_array($ms)) {
         $monthDaysOut[] = [
             'date'          => $dIso,
@@ -724,6 +767,7 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
             'has_data'      => false,
             'temp_min'      => null,
             'temp_max'      => null,
+            'temp_avg'      => null,
             'rain_total'    => null,
             'sun_hours'     => null,
             'gust_max'      => null,
@@ -739,6 +783,9 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
 
     $tn = $ms['temp_min'] !== null ? round((float) $ms['temp_min'], 1) : null;
     $tx = $ms['temp_max'] !== null ? round((float) $ms['temp_max'], 1) : null;
+    $tAvg = ((int) $ms['temp_cnt'] > 0)
+        ? round(((float) $ms['temp_sum']) / ((int) $ms['temp_cnt']), 1)
+        : (($tn !== null && $tx !== null) ? round(($tn + $tx) / 2.0, 1) : null);
     $rain = $ms['rain_total'] !== null ? round((float) $ms['rain_total'], 1) : 0.0;
     $sunHoursReal = $ms['solar_max'] !== null ? round((float) $ms['sun_hours'], 1) : null;
     $gust = $ms['gust_max'] !== null ? round((float) $ms['gust_max'], 1) : ($ms['wind_max'] !== null ? round((float) $ms['wind_max'], 1) : null);
@@ -756,9 +803,17 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
         $txCnt++;
         $mTxMax = $mTxMax === null ? $tx : max($mTxMax, $tx);
     }
+    if ($tAvg !== null) {
+        $tavgSum += $tAvg;
+        $tavgCnt++;
+    }
     $mRainTotal = round($mRainTotal + $rain, 1);
     if ($rain >= 1.0) {
         $mRainDays++;
+    }
+    if ($sunHoursReal !== null) {
+        $mHasSun = true;
+        $mSunTotal = round($mSunTotal + $sunHoursReal, 1);
     }
     if ($gust !== null) {
         $mGustMax = $mGustMax === null ? $gust : max($mGustMax, $gust);
@@ -816,6 +871,7 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
         'temp_min_time' => $ms['temp_min_time'],
         'temp_max'      => $tx,
         'temp_max_time' => $ms['temp_max_time'],
+        'temp_avg'      => $tAvg,
         'rain_total'    => $rain,
         'sun_hours'     => $sunHoursReal,
         'gust_max'      => $gust,
@@ -887,13 +943,21 @@ echo json_encode([
             'days_measured'    => count($mStatsMap),
             'tn_avg'           => $tnCnt > 0 ? round($tnSum / $tnCnt, 1) : null,
             'tx_avg'           => $txCnt > 0 ? round($txSum / $txCnt, 1) : null,
+            'tavg_avg'         => $tavgCnt > 0 ? round($tavgSum / $tavgCnt, 1) : null,
             'tn_min'           => $mTnMin,
             'tx_max'           => $mTxMax,
             'rain_total'       => $mRainTotal,
             'rain_days'        => $mRainDays,
+            'sun_total'        => $mHasSun ? $mSunTotal : null,
             'gust_max'         => $mGustMax,
             'djc_total'        => round($mDjcTotal, 1),
             'djf_total'        => round($mDjfTotal, 1),
+            'fc_tn_avg'        => $fcTnCnt > 0 ? round($fcTnSum / $fcTnCnt, 1) : null,
+            'fc_tx_avg'        => $fcTxCnt > 0 ? round($fcTxSum / $fcTxCnt, 1) : null,
+            'fc_tavg_avg'      => $fcTavgCnt > 0 ? round($fcTavgSum / $fcTavgCnt, 1) : null,
+            'fc_rain_total'    => $fcHasRainAll ? $fcRainTotalAll : null,
+            'fc_sun_total'     => $fcHasSunAll ? $fcSunTotalAll : null,
+            'fc_gust_max'      => $fcGustMaxAll,
             'forecast_compare' => [
                 'compared_days' => $cmpDaysCount,
                 'mae_temp'      => $cmpAbsTempErrCnt > 0 ? round($cmpAbsTempErrSum / $cmpAbsTempErrCnt, 1) : null,

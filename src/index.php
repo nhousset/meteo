@@ -704,22 +704,39 @@ header('Cache-Control: no-cache, must-revalidate');
 
                     <div class="ic-table-card">
                         <div class="ic-table-scroll">
-                            <table class="ic-table" aria-label="Tableau climatologique mensuel par journée avec comparaison Prévision / Réel">
+                            <table class="ic-table ic-table-daily" aria-label="Tableau climatologique mensuel par journée avec colonnes Relevé et Prévu côte à côte">
                                 <thead>
-                                    <tr>
-                                        <th>Jour</th>
-                                        <th>Ciel &amp; Soleil (Prévu / Réel)</th>
-                                        <th>Tempé. min (Réel / Prévu)</th>
-                                        <th>Tempé. max (Réel / Prévu)</th>
-                                        <th>Précip. (Réel / Prévu)</th>
-                                        <th>Rafale max (Réel / Prévu)</th>
-                                        <th>DJU Chauffe</th>
-                                        <th>Temps observé</th>
+                                    <tr class="ic-thead-groups">
+                                        <th rowspan="2">Jour</th>
+                                        <th rowspan="2" class="is-group-end">Ciel prévu</th>
+                                        <th colspan="2" class="is-group-end">Soleil (h)</th>
+                                        <th colspan="2" class="is-group-end">Tempé. min (°C)</th>
+                                        <th colspan="2" class="is-group-end">Tempé. max (°C)</th>
+                                        <th colspan="2" class="is-group-end">Tempé. moy. (°C)</th>
+                                        <th colspan="2" class="is-group-end">Précip. (mm)</th>
+                                        <th colspan="2" class="is-group-end">Rafale max (km/h)</th>
+                                        <th rowspan="2">DJU</th>
+                                        <th rowspan="2">Obs.</th>
+                                    </tr>
+                                    <tr class="ic-thead-sub">
+                                        <th>Relevé</th>
+                                        <th class="is-fc-col is-group-end">Prévu</th>
+                                        <th>Relevé</th>
+                                        <th class="is-fc-col is-group-end">Prévu</th>
+                                        <th>Relevé</th>
+                                        <th class="is-fc-col is-group-end">Prévu</th>
+                                        <th>Relevé</th>
+                                        <th class="is-fc-col is-group-end">Prévu</th>
+                                        <th>Relevé</th>
+                                        <th class="is-fc-col is-group-end">Prévu</th>
+                                        <th>Relevé</th>
+                                        <th class="is-fc-col is-group-end">Prévu</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbody-monthly-table">
-                                    <tr><td colspan="8">Chargement du mois…</td></tr>
+                                    <tr><td colspan="16">Chargement du mois…</td></tr>
                                 </tbody>
+                                <tfoot class="ic-tfoot" id="tfoot-monthly-table" hidden></tfoot>
                             </table>
                         </div>
                     </div>
@@ -2637,6 +2654,7 @@ header('Cache-Control: no-cache, must-revalidate');
         function rendreTableauMensuel(monthView) {
             if (!monthView) return;
             const tbody = document.getElementById('tbody-monthly-table');
+            const tfoot = document.getElementById('tfoot-monthly-table');
             const selectEl = document.getElementById('tab-month-select');
             const btnPrevM = document.getElementById('btn-tab-prev-month');
             const btnNextM = document.getElementById('btn-tab-next-month');
@@ -2690,7 +2708,11 @@ header('Cache-Control: no-cache, must-revalidate');
             if (!tbody) return;
             const days = Array.isArray(monthView.days) ? monthView.days : [];
             if (days.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.6rem;">Aucune donnée pour ce mois.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="16" style="text-align:center;color:var(--text-muted);padding:1.6rem;">Aucune donnée pour ce mois.</td></tr>';
+                if (tfoot) {
+                    tfoot.innerHTML = '';
+                    tfoot.hidden = true;
+                }
                 return;
             }
 
@@ -2705,79 +2727,64 @@ header('Cache-Control: no-cache, must-revalidate');
                 else rowClasses.push('is-empty-day');
                 if (d.is_weekend) rowClasses.push('ic-day-weekend');
 
-                const tnBar = couleurBarreThermique(isNum(d.temp_min) ? d.temp_min : fc?.temp_min);
-                const txBar = couleurBarreThermique(isNum(d.temp_max) ? d.temp_max : fc?.temp_max);
-                const rBar = couleurBarrePluie(isNum(d.rain_total) ? d.rain_total : fc?.precip_mm);
+                const tnBar = couleurBarreThermique(d.temp_min);
+                const txBar = couleurBarreThermique(d.temp_max);
+                const tavgBar = couleurBarreThermique(d.temp_avg);
+                const rBar = couleurBarrePluie(d.rain_total);
 
-                // Colonne Ciel & Soleil (Prévu / Réel)
-                let skySunCell = '—';
-                if (fc || isNum(d.sun_hours)) {
-                    const skyMain = fc
-                        ? `<span class="ic-sky-main"><span>${fc.weather_icon || '⛅'}</span><span>${escapeHtml(fc.weather_label || 'Prévu')}</span></span>`
-                        : '';
-                    let sunSub = '';
-                    if (isNum(d.sun_hours) && fc && isNum(fc.sunshine_hours)) {
-                        sunSub = `<span class="ic-sun-cmp">☀️ Réel ${fmtPoint(d.sun_hours, 1)} h / Prévu ${fmtPoint(fc.sunshine_hours, 1)} h</span>`;
-                    } else if (fc && isNum(fc.sunshine_hours)) {
-                        sunSub = `<span class="ic-sun-cmp">☀️ Soleil prévu : ${fmtPoint(fc.sunshine_hours, 1)} h</span>`;
-                    } else if (isNum(d.sun_hours)) {
-                        sunSub = `<span class="ic-sun-cmp">☀️ Soleil réel : ${fmtPoint(d.sun_hours, 1)} h</span>`;
-                    }
-                    skySunCell = `<div class="ic-sky-cell">${skyMain}${sunSub}</div>`;
-                }
+                // Ciel prévu
+                const skyCell = fc
+                    ? `<span class="ic-sky-main"><span>${fc.weather_icon || '⛅'}</span><span>${escapeHtml(fc.weather_label || 'Prévu')}</span></span>`
+                    : '—';
 
-                // Température min (Réel + Prévu + écart)
-                let tnCell = '—';
-                if (isNum(d.temp_min)) {
-                    const sub = fc && isNum(fc.temp_min)
-                        ? `<span class="ic-fc-sub">Prévu ${fmtPoint(fc.temp_min, 1)}°${badgeDeltaTemperature(d.temp_min, fc.temp_min)}</span>`
-                        : '';
-                    tnCell = `<strong>${fmtPoint(d.temp_min, 1)}</strong> <span class="ic-unit">°C</span>${sub}`;
-                } else if (fc && isNum(fc.temp_min)) {
-                    tnCell = `<span class="ic-fc-only">Prévu ${fmtPoint(fc.temp_min, 1)} °C</span>`;
-                }
+                // Soleil (h) : Relevé | Prévu
+                const sunRealCell = isNum(d.sun_hours)
+                    ? `<strong>${fmtPoint(d.sun_hours, 1)}</strong> <span class="ic-unit">h</span>`
+                    : '—';
+                const sunFcCell = fc && isNum(fc.sunshine_hours)
+                    ? `<span class="ic-fc-val">${fmtPoint(fc.sunshine_hours, 1)}</span> <span class="ic-unit">h</span>`
+                    : '—';
 
-                // Température max (Réel + Prévu + écart)
-                let txCell = '—';
-                if (isNum(d.temp_max)) {
-                    const sub = fc && isNum(fc.temp_max)
-                        ? `<span class="ic-fc-sub">Prévu ${fmtPoint(fc.temp_max, 1)}°${badgeDeltaTemperature(d.temp_max, fc.temp_max)}</span>`
-                        : '';
-                    txCell = `<strong>${fmtPoint(d.temp_max, 1)}</strong> <span class="ic-unit">°C</span>${sub}`;
-                } else if (fc && isNum(fc.temp_max)) {
-                    txCell = `<span class="ic-fc-only">Prévu ${fmtPoint(fc.temp_max, 1)} °C</span>`;
-                }
+                // Température min (°C) : Relevé | Prévu (+ écart)
+                const tnRealCell = isNum(d.temp_min)
+                    ? `<strong>${fmtPoint(d.temp_min, 1)}°</strong>`
+                    : '—';
+                const tnFcCell = fc && isNum(fc.temp_min)
+                    ? `<span class="ic-fc-val">${fmtPoint(fc.temp_min, 1)}°</span>${badgeDeltaTemperature(d.temp_min, fc.temp_min)}`
+                    : '—';
 
-                // Précipitations (Réel + Prévu + probabilité)
-                let rainCell = '—';
-                if (isNum(d.rain_total)) {
-                    let sub = '';
-                    if (fc && isNum(fc.precip_mm)) {
-                        const prob = isNum(fc.precip_prob) ? ` (${fc.precip_prob}%)` : '';
-                        sub = `<span class="ic-fc-sub">Prévu ${fmtPoint(fc.precip_mm, 1)} mm${prob}</span>`;
-                    }
-                    rainCell = `<strong>${fmtPoint(d.rain_total, 1)}</strong> <span class="ic-unit">mm</span>${sub}`;
-                } else if (fc && isNum(fc.precip_mm)) {
-                    const prob = isNum(fc.precip_prob) ? ` (${fc.precip_prob}%)` : '';
-                    rainCell = `<span class="ic-fc-only">Prévu ${fmtPoint(fc.precip_mm, 1)} mm${prob}</span>`;
-                }
+                // Température max (°C) : Relevé | Prévu (+ écart)
+                const txRealCell = isNum(d.temp_max)
+                    ? `<strong>${fmtPoint(d.temp_max, 1)}°</strong>`
+                    : '—';
+                const txFcCell = fc && isNum(fc.temp_max)
+                    ? `<span class="ic-fc-val">${fmtPoint(fc.temp_max, 1)}°</span>${badgeDeltaTemperature(d.temp_max, fc.temp_max)}`
+                    : '—';
 
-                // Rafale max (Réel + disque sectoriel + Prévu)
-                let gustCell = '—';
-                if (isNum(d.gust_max)) {
-                    const sub = fc && isNum(fc.gust_max)
-                        ? `<span class="ic-fc-sub">Prévu ${Math.round(Number(fc.gust_max))} km/h</span>`
-                        : '';
-                    gustCell = `<div class="ic-gust-cell">
-                        <div class="ic-gust-lines">
-                            <span><strong>${fmtPoint(d.gust_max, 1)}</strong> <span class="ic-unit">km/h</span></span>
-                            ${sub}
-                        </div>
-                        ${svgDisqueSecteurRafale(d.gust_sector, d.gust_cardinal)}
-                    </div>`;
-                } else if (fc && isNum(fc.gust_max)) {
-                    gustCell = `<span class="ic-fc-only">Prévu ${Math.round(Number(fc.gust_max))} km/h</span>`;
-                }
+                // Température moyenne (°C) : Relevé | Prévu (+ écart)
+                const tavgRealCell = isNum(d.temp_avg)
+                    ? `<strong>${fmtPoint(d.temp_avg, 1)}°</strong>`
+                    : '—';
+                const tavgFcCell = fc && isNum(fc.temp_avg)
+                    ? `<span class="ic-fc-val">${fmtPoint(fc.temp_avg, 1)}°</span>${badgeDeltaTemperature(d.temp_avg, fc.temp_avg)}`
+                    : '—';
+
+                // Précipitations (mm) : Relevé | Prévu (+ probabilité)
+                const rainRealCell = isNum(d.rain_total)
+                    ? `<strong>${fmtPoint(d.rain_total, 1)}</strong>`
+                    : '—';
+                const rainProb = fc && isNum(fc.precip_prob) ? `<span class="ic-fc-prob">(${fc.precip_prob}%)</span>` : '';
+                const rainFcCell = fc && isNum(fc.precip_mm)
+                    ? `<span class="ic-fc-val">${fmtPoint(fc.precip_mm, 1)}</span>${rainProb}`
+                    : '—';
+
+                // Rafale max (km/h) : Relevé (+ disque sectoriel) | Prévu
+                const gustRealCell = isNum(d.gust_max)
+                    ? `<div class="ic-gust-cell"><strong>${fmtPoint(d.gust_max, 1)}</strong>${svgDisqueSecteurRafale(d.gust_sector, d.gust_cardinal)}</div>`
+                    : '—';
+                const gustFcCell = fc && isNum(fc.gust_max)
+                    ? `<span class="ic-fc-val">${Math.round(Number(fc.gust_max))}</span>`
+                    : '—';
 
                 const djcCell = isNum(d.djc) ? `${fmtPoint(d.djc, 1)}` : '—';
 
@@ -2793,15 +2800,54 @@ header('Cache-Control: no-cache, must-revalidate');
 
                 return `<tr class="${rowClasses.join(' ')}"${dataAttr}>
                     <td><span class="ic-day-link">${calIcon}<span>${escapeHtml(d.label)}</span></span></td>
-                    <td>${skySunCell}</td>
-                    <td class="has-bar" style="--bar-color:${tnBar}">${tnCell}</td>
-                    <td class="has-bar" style="--bar-color:${txBar}">${txCell}</td>
-                    <td class="has-bar" style="--bar-color:${rBar}">${rainCell}</td>
-                    <td>${gustCell}</td>
+                    <td class="is-group-end">${skyCell}</td>
+                    <td>${sunRealCell}</td>
+                    <td class="is-fc-col is-group-end">${sunFcCell}</td>
+                    <td class="has-bar" style="--bar-color:${tnBar}">${tnRealCell}</td>
+                    <td class="is-fc-col is-group-end">${tnFcCell}</td>
+                    <td class="has-bar" style="--bar-color:${txBar}">${txRealCell}</td>
+                    <td class="is-fc-col is-group-end">${txFcCell}</td>
+                    <td class="has-bar" style="--bar-color:${tavgBar}">${tavgRealCell}</td>
+                    <td class="is-fc-col is-group-end">${tavgFcCell}</td>
+                    <td class="has-bar" style="--bar-color:${rBar}">${rainRealCell}</td>
+                    <td class="is-fc-col is-group-end">${rainFcCell}</td>
+                    <td>${gustRealCell}</td>
+                    <td class="is-fc-col is-group-end">${gustFcCell}</td>
                     <td>${djcCell}</td>
                     <td style="text-align:left;">${obsBadges}</td>
                 </tr>`;
             }).join('');
+
+            // Ligne de synthèse mensuelle (moyennes & cumuls Relevé vs Prévu côte à côte)
+            if (tfoot) {
+                const hasAnySummary = (Number(tot.days_measured) > 0)
+                    || [tot.fc_tn_avg, tot.fc_tx_avg, tot.fc_tavg_avg, tot.fc_rain_total, tot.fc_sun_total, tot.fc_gust_max].some(isNum);
+                if (hasAnySummary) {
+                    const fmtOpt = (val, dec, suffix = '') => isNum(val) ? `${fmtPoint(val, dec)}${suffix}` : '—';
+                    tfoot.innerHTML = `<tr>
+                        <td style="text-align:left;">Moy. / Cumul mois</td>
+                        <td class="is-group-end">—</td>
+                        <td>${fmtOpt(tot.sun_total, 1, ' h')}</td>
+                        <td class="is-fc-col is-group-end">${fmtOpt(tot.fc_sun_total, 1, ' h')}</td>
+                        <td>${fmtOpt(tot.tn_avg, 1, '°')}</td>
+                        <td class="is-fc-col is-group-end">${fmtOpt(tot.fc_tn_avg, 1, '°')}</td>
+                        <td>${fmtOpt(tot.tx_avg, 1, '°')}</td>
+                        <td class="is-fc-col is-group-end">${fmtOpt(tot.fc_tx_avg, 1, '°')}</td>
+                        <td>${fmtOpt(tot.tavg_avg, 1, '°')}</td>
+                        <td class="is-fc-col is-group-end">${fmtOpt(tot.fc_tavg_avg, 1, '°')}</td>
+                        <td>${isNum(tot.rain_total) && Number(tot.days_measured) > 0 ? fmtPoint(tot.rain_total, 1) : '—'}</td>
+                        <td class="is-fc-col is-group-end">${fmtOpt(tot.fc_rain_total, 1)}</td>
+                        <td>${fmtOpt(tot.gust_max, 1)}</td>
+                        <td class="is-fc-col is-group-end">${isNum(tot.fc_gust_max) ? Math.round(Number(tot.fc_gust_max)) : '—'}</td>
+                        <td>${Number(tot.days_measured) > 0 && isNum(tot.djc_total) ? fmtPoint(tot.djc_total, 1) : '—'}</td>
+                        <td style="text-align:left;">${Number(tot.days_measured) || 0} j relevés</td>
+                    </tr>`;
+                    tfoot.hidden = false;
+                } else {
+                    tfoot.innerHTML = '';
+                    tfoot.hidden = true;
+                }
+            }
 
             // Clic sur une journée du mois -> ouvre directement son tableau horaire et son résumé !
             tbody.querySelectorAll('tr[data-day-date]').forEach(tr => {
