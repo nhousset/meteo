@@ -41,6 +41,13 @@ $localApiUrl = 'http://' . $wslinkHttpTarget . '/api/live.php';
 $localApiUrlSafe = htmlspecialchars($localApiUrl, ENT_QUOTES, 'UTF-8');
 $localApiFieldsUrlSafe = htmlspecialchars($localApiUrl . '?fields=temperature,humidity,pressure', ENT_QUOTES, 'UTF-8');
 $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'UTF-8');
+
+// Empreinte MD5 automatique sur style.css pour forcer le rechargement du cache navigateur / Cloudflare à chaque mise à jour
+$cssFilePath = __DIR__ . '/assets/style.css';
+$cssHash = is_file($cssFilePath) ? md5_file($cssFilePath) : false;
+$cssVersion = htmlspecialchars($cssHash !== false ? substr($cssHash, 0, 10) : (string) time(), ENT_QUOTES, 'UTF-8');
+
+header('Cache-Control: no-cache, must-revalidate');
 ?>
 <!DOCTYPE html>
 <html lang="fr">
@@ -48,11 +55,12 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= $stationTitle ?> — Tableau de bord météo</title>
-    <meta name="description" content="Tableau de bord météorologique en temps réel (Actuel, Vent, Intérieur, Évolution) de la station Bresser (WSLink).">
+    <meta name="description" content="Tableau de bord météorologique en temps réel (Actuel, Vent, Intérieur, Évolution, Tableaux, Prévisions) de la station Bresser (WSLink).">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="assets/style.css">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23099ad9' stroke-width='2'%3E%3Cpath d='M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="assets/style.css?v=<?= $cssVersion ?>">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
 </head>
 <body>

@@ -46,8 +46,9 @@ RUN printf "display_errors = Off\nlog_errors = On\ndate.timezone = Europe/Paris\
 # Copie des sources de l'application dans le DocumentRoot Apache
 COPY src/ /var/www/html/
 
-# Création du répertoire de données SQLite et attribution des droits à www-data
-RUN mkdir -p /var/www/html/data \
+# Garantir les droits de lecture Apache même si le serveur hôte utilise un umask restrictif, et droits d'écriture sur data/
+RUN chmod -R a+rX /var/www/html \
+    && mkdir -p /var/www/html/data \
     && chown -R www-data:www-data /var/www/html/data \
     && chmod 775 /var/www/html/data
 
