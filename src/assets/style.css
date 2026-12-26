@@ -1715,9 +1715,266 @@ body {
     margin-top: 1px;
 }
 
+/* Sous-lignes et badges de comparaison « Prévision vs Réel » dans le tableau quotidien */
+.ic-fc-sub {
+    display: block;
+    margin-top: 0.18rem;
+    font-size: 0.7rem;
+    font-weight: 500;
+    color: #9fb3c6;
+    line-height: 1.2;
+}
+
+.ic-fc-only {
+    font-size: 0.78rem;
+    color: #9fb3c6;
+    font-style: italic;
+}
+
+.ic-delta-pill {
+    display: inline-block;
+    margin-left: 0.25rem;
+    padding: 0.04rem 0.32rem;
+    border-radius: 3px;
+    font-family: var(--font-mono);
+    font-size: 0.65rem;
+    font-weight: 700;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-light);
+}
+
+.ic-delta-pill.is-good {
+    background: rgba(46, 204, 113, 0.18);
+    color: #6ee7a0;
+}
+
+.ic-delta-pill.is-warm {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+}
+
+.ic-delta-pill.is-cool {
+    background: rgba(56, 189, 248, 0.2);
+    color: #7dd3fc;
+}
+
+.ic-sky-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.16rem;
+    text-align: left;
+    line-height: 1.2;
+}
+
+.ic-sky-main {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--text-white);
+}
+
+.ic-sun-cmp {
+    font-size: 0.71rem;
+    color: #fcd34d;
+    font-weight: 500;
+}
+
+.clim-band-fc {
+    background: linear-gradient(90deg, rgba(99, 102, 241, 0.22), rgba(99, 102, 241, 0.1));
+    border-left: 4px solid #818cf8;
+}
+
+/* ==========================================================================
+   Onglet Prévisions Météo à 14 Jours (Champagne-sur-Seine, 77430)
+   ========================================================================== */
+
+.forecast-top-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    padding: 0.9rem 1.1rem;
+    margin-bottom: 1.15rem;
+    background: var(--bg-card);
+    border: 1px solid rgba(9, 154, 217, 0.32);
+    border-radius: var(--radius-md);
+}
+
+.forecast-loc-title {
+    margin: 0;
+    font-size: 1.06rem;
+    font-weight: 600;
+    color: var(--text-white);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.forecast-loc-meta {
+    margin: 0.2rem 0 0;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+}
+
+.forecast-chart-card {
+    padding: 1rem 1.15rem;
+    margin-bottom: 1.2rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-md);
+}
+
+.forecast-chart-box {
+    position: relative;
+    width: 100%;
+    height: 240px;
+}
+
+.forecast-14-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+}
+
+.fc-day-card {
+    padding: 0.85rem 0.9rem;
+    background: var(--bg-card);
+    border: 1px solid var(--border-line);
+    border-radius: var(--radius-md);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.6rem;
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.fc-day-card:hover {
+    border-color: var(--border-strong);
+}
+
+.fc-day-card.is-today {
+    border-color: rgba(9, 154, 217, 0.72);
+    background: linear-gradient(180deg, rgba(9, 154, 217, 0.13), var(--bg-card) 60%);
+}
+
+.fc-card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.4rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    padding-bottom: 0.42rem;
+}
+
+.fc-card-day {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--text-white);
+}
+
+.fc-card-date {
+    font-size: 0.73rem;
+    color: var(--text-muted);
+}
+
+.fc-card-sky {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.15rem 0;
+}
+
+.fc-card-emoji {
+    font-size: 1.7rem;
+    line-height: 1;
+}
+
+.fc-card-wlabel {
+    font-size: 0.81rem;
+    font-weight: 600;
+    color: var(--text-light);
+    line-height: 1.25;
+}
+
+.fc-card-temps {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0.38rem 0.55rem;
+    background: var(--bg-elevated);
+    border-radius: var(--radius-xs);
+    font-variant-numeric: tabular-nums;
+}
+
+.fc-temp-min {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: #5bc0f8;
+}
+
+.fc-temp-max {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: #ff7b7b;
+}
+
+.fc-card-metrics {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.76rem;
+    color: var(--text-light);
+    font-variant-numeric: tabular-nums;
+}
+
+.fc-metric-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+}
+
+.fc-metric-key {
+    color: var(--text-muted);
+}
+
+.fc-metric-val {
+    font-weight: 600;
+    color: var(--text-white);
+}
+
+.fc-metric-val.is-sun {
+    color: #fcd34d;
+}
+
+.fc-metric-val.is-rain {
+    color: #5bc0f8;
+}
+
+.fc-today-real {
+    margin-top: 0.2rem;
+    padding: 0.42rem 0.55rem;
+    background: rgba(30, 168, 90, 0.14);
+    border: 1px solid rgba(46, 204, 113, 0.35);
+    border-radius: var(--radius-xs);
+    font-size: 0.71rem;
+    color: #a7f3d0;
+    line-height: 1.35;
+}
+
 /* ==========================================================================
    Points de Rupture Responsive (Tablette & Desktop)
    ========================================================================== */
+
+@media (min-width: 560px) {
+    .forecast-14-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
 
 @media (min-width: 640px) {
     .app-container {
@@ -1788,7 +2045,17 @@ body {
         align-items: stretch;
     }
 
+    .forecast-14-grid {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+@media (min-width: 1220px) {
     .month-kpi-strip {
-        grid-template-columns: repeat(5, 1fr);
+        grid-template-columns: repeat(6, 1fr);
+    }
+
+    .forecast-14-grid {
+        grid-template-columns: repeat(7, 1fr);
     }
 }

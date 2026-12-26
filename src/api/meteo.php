@@ -621,4 +621,20 @@ try {
 
 http_response_code(200);
 header('Content-Type: text/plain; charset=UTF-8');
+header('Content-Length: 7');
+header('Connection: close');
 echo 'success';
+if (function_exists('fastcgi_finish_request')) {
+    fastcgi_finish_request();
+} else {
+    @ob_end_flush();
+    @flush();
+}
+
+// Sauvegarde automatique quotidienne en arrière-plan des prévisions à 14 jours (Champagne-sur-Seine, 77430)
+try {
+    require_once __DIR__ . '/../forecast.php';
+    synchroniserPrevisions14Jours($pdo, false, 4);
+} catch (Throwable) {
+}
+

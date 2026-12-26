@@ -149,9 +149,44 @@ function importerDepuisFichierSqlite(PDO $pdo, string $sourceFile, array $column
         if ($mode === 'replace') {
             $pdo->exec('DELETE FROM main.readings');
             $pdo->exec('DELETE FROM main.daily_stats');
+            $pdo->exec('DELETE FROM main.forecasts');
         }
 
         $pdo->exec("INSERT OR IGNORE INTO main.readings ({$colsSql}) SELECT {$colsSql} FROM imported_db.readings");
+
+        // Importer également l'historique des prévisions météo quotidiennes s'il est présent dans la sauvegarde
+        $hasFcStmt = $pdo->query("SELECT name FROM imported_db.sqlite_master WHERE type = 'table' AND name = 'forecasts'");
+        $hasForecasts = $hasFcStmt && $hasFcStmt->fetchColumn() === 'forecasts';
+        if ($hasFcStmt) {
+            $hasFcStmt->closeCursor();
+        }
+        unset($hasFcStmt);
+
+        if ($hasForecasts) {
+            $fcInfoStmt = $pdo->query('PRAGMA imported_db.table_info(forecasts)');
+            $fcRows = $fcInfoStmt ? $fcInfoStmt->fetchAll() : [];
+            if ($fcInfoStmt) {
+                $fcInfoStmt->closeCursor();
+            }
+            unset($fcInfoStmt);
+
+            $foundFcCols = [];
+            foreach ($fcRows as $fcCol) {
+                if (isset($fcCol['name']) && is_string($fcCol['name'])) {
+                    $foundFcCols[] = $fcCol['name'];
+                }
+            }
+            $allowedFcCols = [
+                'date_local', 'weather_code', 'temp_min', 'temp_max', 'precip_mm', 'precip_prob',
+                'wind_max', 'gust_max', 'wind_dir', 'sunshine_hours', 'uv_max', 'captured_date', 'updated_at',
+            ];
+            $validFcCols = array_values(array_intersect($allowedFcCols, $foundFcCols));
+            if (in_array('date_local', $validFcCols, true) && in_array('captured_date', $validFcCols, true) && in_array('updated_at', $validFcCols, true)) {
+                $fcColsSql = implode(', ', $validFcCols);
+                $pdo->exec("INSERT OR IGNORE INTO main.forecasts ({$fcColsSql}) SELECT {$fcColsSql} FROM imported_db.forecasts");
+            }
+        }
+
         reconstruireResumesJournaliers($pdo);
 
         $pdo->commit();

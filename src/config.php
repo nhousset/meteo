@@ -40,5 +40,14 @@ const THROTTLE_SECONDS = 1;
 // Seuil d'alerte de fraîcheur des données sur le dashboard (en secondes : 600 s = 10 min)
 const STALE_THRESHOLD_SECONDS = 600;
 
+// Localisation géographique pour les prévisions météo à 14 jours : Champagne-sur-Seine (77430, France)
+const FORECAST_LOCATION_NAME = 'Champagne-sur-Seine (77430, France)';
+const FORECAST_LATITUDE = 48.3979;
+const FORECAST_LONGITUDE = 2.7979;
+const FORECAST_ELEVATION_M = 52;
+const FORECAST_DAYS = 14;
+const FORECAST_SYNC_INTERVAL_SEC = 10800; // Actualisation automatique des prévisions toutes les 3 h
+
 date_default_timezone_set(TIMEZONE);
 @putenv('TZ=' . TIMEZONE);
+

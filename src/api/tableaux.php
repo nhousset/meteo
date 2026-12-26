@@ -14,7 +14,7 @@ declare(strict_types=1);
 ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
-require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../forecast.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
@@ -250,6 +250,7 @@ function calculerTendancePression(array $extRows, int $endIdx, int $targetTs, ?f
 
 try {
     $pdo = ouvrirBaseDeDonnees();
+    synchroniserPrevisions14Jours($pdo, false, 4);
 } catch (Throwable) {
     http_response_code(500);
     echo json_encode(['ok' => false, 'error' => 'Impossible d\'ouvrir la base SQLite.'], JSON_UNESCAPED_UNICODE);
@@ -520,6 +521,12 @@ $txDay = is_array($dayStat) && $dayStat['temp_max'] !== null ? (float) $dayStat[
 $djuDay = calculerDjuCostic($tnDay, $txDay, 18.0);
 $peakGustDirInfo = convertirDirectionSecteur($peakGustDir, $CARDINAUX_16);
 
+// Prévision sauvegardée pour la date sélectionnée
+$dayFcStmt = $pdo->prepare('SELECT * FROM forecasts WHERE date_local = :d LIMIT 1');
+$dayFcStmt->execute([':d' => $requestedDate]);
+$dayFcRow = $dayFcStmt->fetch();
+$dayForecast = is_array($dayFcRow) ? formaterLignePrevision($dayFcRow) : null;
+
 $daySummary = [
     'has_data'      => is_array($dayStat) || $dayIndices !== [],
     'date'          => $requestedDate,
@@ -537,8 +544,9 @@ $daySummary = [
     'gust_cardinal' => $peakGustDirInfo['cardinal'],
     'rain_max_1h'   => $rainMax1h,
     'rain_total'    => is_array($dayStat) && $dayStat['rain_total'] !== null ? (float) $dayStat['rain_total'] : null,
-    'sun_hours'     => is_array($dayStat) && $dayStat['sun_hours'] !== null ? (float) $dayStat['sun_hours'] : null,
+    'sun_hours'     => is_array($dayStat) && $dayStat['solar_max'] !== null ? round((float) $dayStat['sun_hours'], 1) : null,
     'dju'           => $djuDay,
+    'forecast'      => $dayForecast,
     'month_records' => [
         'tx_max' => is_array($recTxMax) ? ['val' => (float) $recTxMax['val'], 'date' => formaterDateCourteFr((string) $recTxMax['date_local'])] : null,
         'tx_min' => is_array($recTxMin) ? ['val' => (float) $recTxMin['val'], 'date' => formaterDateCourteFr((string) $recTxMin['date_local'])] : null,
@@ -587,7 +595,7 @@ foreach ($recentClimStmt->fetchAll() as $rc) {
 }
 
 /* ==========================================================================
-   PARTIE 2 : VUE MENSUELLE (« Par journée », style tableau mensuel Infoclimat)
+   PARTIE 2 : VUE MENSUELLE (« Par journée » avec comparaison Prévision / Réel)
    ========================================================================== */
 
 $mYear = substr($requestedMonth, 0, 4);
@@ -598,15 +606,22 @@ $monthFirstObj = DateTimeImmutable::createFromFormat('!Y-m-d', $requestedMonth .
 $daysInReqMonth = (int) $monthFirstObj->format('t');
 $prevMonth = $monthFirstObj->sub(new DateInterval('P1M'))->format('Y-m');
 $nextMonthCandidate = $monthFirstObj->add(new DateInterval('P1M'))->format('Y-m');
+$monthStartIso = $requestedMonth . '-01';
+$monthEndIso = $requestedMonth . '-' . str_pad((string) $daysInReqMonth, 2, '0', STR_PAD_LEFT);
 
 $mStatsStmt = $pdo->prepare('SELECT * FROM daily_stats WHERE date_local >= :d1 AND date_local <= :d2 ORDER BY date_local ASC');
-$mStatsStmt->execute([
-    ':d1' => $requestedMonth . '-01',
-    ':d2' => $requestedMonth . '-' . str_pad((string) $daysInReqMonth, 2, '0', STR_PAD_LEFT),
-]);
+$mStatsStmt->execute([':d1' => $monthStartIso, ':d2' => $monthEndIso]);
 $mStatsMap = [];
 foreach ($mStatsStmt->fetchAll() as $ms) {
     $mStatsMap[(string) $ms['date_local']] = $ms;
+}
+
+// Prévisions quotidiennes sauvegardées sur ce mois
+$mFcStmt = $pdo->prepare('SELECT * FROM forecasts WHERE date_local >= :d1 AND date_local <= :d2 ORDER BY date_local ASC');
+$mFcStmt->execute([':d1' => $monthStartIso, ':d2' => $monthEndIso]);
+$mForecastMap = [];
+foreach ($mFcStmt->fetchAll() as $mfc) {
+    $mForecastMap[(string) $mfc['date_local']] = formaterLignePrevision($mfc);
 }
 
 // Extraction légère sur `readings` du mois pour la direction de la rafale max et les icônes horaires de temps observé
@@ -616,10 +631,7 @@ $mReadStmt = $pdo->prepare(
      WHERE date_local >= :d1 AND date_local <= :d2
      ORDER BY timestamp ASC'
 );
-$mReadStmt->execute([
-    ':d1' => $requestedMonth . '-01',
-    ':d2' => $requestedMonth . '-' . str_pad((string) $daysInReqMonth, 2, '0', STR_PAD_LEFT),
-]);
+$mReadStmt->execute([':d1' => $monthStartIso, ':d2' => $monthEndIso]);
 
 $dayExtra = [];
 $prevRainByDay = [];
@@ -683,6 +695,16 @@ $mGustMax = null;
 $mDjcTotal = 0.0;
 $mDjfTotal = 0.0;
 
+// Agrégats de comparaison Prévision vs Réel sur le mois
+$cmpDaysCount = 0;
+$cmpAbsTempErrSum = 0.0;
+$cmpAbsTempErrCnt = 0;
+$cmpRealRainSum = 0.0;
+$cmpFcRainSum = 0.0;
+$cmpFcSunSum = 0.0;
+$cmpRealSunSum = 0.0;
+$cmpHasRealSun = false;
+
 $lastDayToDisplay = ($requestedMonth === $currentMonth) ? (int) substr($todayDate, 8, 2) : $daysInReqMonth;
 
 for ($d = 1; $d <= $lastDayToDisplay; $d++) {
@@ -691,23 +713,26 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
     $wLabel = ($JOURS_SEMAINE_FR[$wIdx] ?? '') . ' ' . $d;
     $ms = $mStatsMap[$dIso] ?? null;
     $ex = $dayExtra[$dIso] ?? null;
+    $fc = $mForecastMap[$dIso] ?? null;
 
     if (!is_array($ms)) {
         $monthDaysOut[] = [
-            'date'         => $dIso,
-            'day_num'      => $d,
-            'label'        => $wLabel,
-            'is_weekend'   => ($wIdx >= 6),
-            'has_data'     => false,
-            'temp_min'     => null,
-            'temp_max'     => null,
-            'rain_total'   => null,
-            'gust_max'     => null,
-            'gust_dir'     => null,
-            'gust_sector'  => null,
-            'gust_cardinal'=> null,
-            'djc'          => null,
-            'events'       => [],
+            'date'          => $dIso,
+            'day_num'       => $d,
+            'label'         => $wLabel,
+            'is_weekend'    => ($wIdx >= 6),
+            'has_data'      => false,
+            'temp_min'      => null,
+            'temp_max'      => null,
+            'rain_total'    => null,
+            'sun_hours'     => null,
+            'gust_max'      => null,
+            'gust_dir'      => null,
+            'gust_sector'   => null,
+            'gust_cardinal' => null,
+            'djc'           => null,
+            'events'        => [],
+            'forecast'      => $fc,
         ];
         continue;
     }
@@ -715,6 +740,7 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
     $tn = $ms['temp_min'] !== null ? round((float) $ms['temp_min'], 1) : null;
     $tx = $ms['temp_max'] !== null ? round((float) $ms['temp_max'], 1) : null;
     $rain = $ms['rain_total'] !== null ? round((float) $ms['rain_total'], 1) : 0.0;
+    $sunHoursReal = $ms['solar_max'] !== null ? round((float) $ms['sun_hours'], 1) : null;
     $gust = $ms['gust_max'] !== null ? round((float) $ms['gust_max'], 1) : ($ms['wind_max'] !== null ? round((float) $ms['wind_max'], 1) : null);
     $gDir = is_array($ex) ? $ex['gust_dir'] : null;
     $gDirInfo = convertirDirectionSecteur($gDir, $CARDINAUX_16);
@@ -742,6 +768,30 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
         $mDjfTotal = round($mDjfTotal + $dju['djf'], 1);
     }
 
+    // Statistiques de comparaison Prévision vs Réel sur les journées disposant des deux
+    if (is_array($fc)) {
+        $cmpDaysCount++;
+        if ($tn !== null && $fc['temp_min'] !== null) {
+            $cmpAbsTempErrSum += abs($tn - (float) $fc['temp_min']);
+            $cmpAbsTempErrCnt++;
+        }
+        if ($tx !== null && $fc['temp_max'] !== null) {
+            $cmpAbsTempErrSum += abs($tx - (float) $fc['temp_max']);
+            $cmpAbsTempErrCnt++;
+        }
+        $cmpRealRainSum += $rain;
+        if ($fc['precip_mm'] !== null) {
+            $cmpFcRainSum += (float) $fc['precip_mm'];
+        }
+        if ($fc['sunshine_hours'] !== null) {
+            $cmpFcSunSum += (float) $fc['sunshine_hours'];
+        }
+        if ($sunHoursReal !== null) {
+            $cmpHasRealSun = true;
+            $cmpRealSunSum += $sunHoursReal;
+        }
+    }
+
     // Construction des badges horaires "Temps observé" (pluie, vent fort, soleil)
     $events = [];
     if (is_array($ex)) {
@@ -767,6 +817,7 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
         'temp_max'      => $tx,
         'temp_max_time' => $ms['temp_max_time'],
         'rain_total'    => $rain,
+        'sun_hours'     => $sunHoursReal,
         'gust_max'      => $gust,
         'gust_max_time' => $ms['gust_max_time'],
         'gust_dir'      => $gDir,
@@ -774,11 +825,18 @@ for ($d = 1; $d <= $lastDayToDisplay; $d++) {
         'gust_cardinal' => $gDirInfo['cardinal'],
         'djc'           => $dju !== null ? $dju['djc'] : null,
         'events'        => $events,
+        'forecast'      => $fc,
     ];
 }
 
-// Liste des mois disponibles dans SQLite pour le sélecteur déroulant
-$monthsStmt = $pdo->query('SELECT DISTINCT substr(date_local, 1, 7) AS ym FROM daily_stats ORDER BY ym DESC');
+// Liste des mois disponibles dans SQLite (incluant ceux avec prévisions archivées)
+$monthsStmt = $pdo->query(
+    'SELECT DISTINCT ym FROM (
+        SELECT substr(date_local, 1, 7) AS ym FROM daily_stats
+        UNION
+        SELECT substr(date_local, 1, 7) AS ym FROM forecasts WHERE date_local <= ' . $pdo->quote($todayDate) . '
+    ) ORDER BY ym DESC'
+);
 $rawMonths = $monthsStmt ? $monthsStmt->fetchAll(PDO::FETCH_COLUMN) : [];
 if (!in_array($currentMonth, $rawMonths, true)) {
     array_unshift($rawMonths, $currentMonth);
@@ -801,9 +859,10 @@ $prevMCode = substr($prevMonth, 5, 2);
 $nextMCode = substr($nextMonthCandidate, 5, 2);
 
 echo json_encode([
-    'ok'         => true,
-    'today_date' => $todayDate,
-    'day_view'   => [
+    'ok'                => true,
+    'today_date'        => $todayDate,
+    'forecast_location' => FORECAST_LOCATION_NAME,
+    'day_view'          => [
         'date'        => $requestedDate,
         'step'        => $stepParam,
         'summary'     => $daySummary,
@@ -815,7 +874,7 @@ echo json_encode([
         ],
         'rows'        => $hourlyRows,
     ],
-    'month_view' => [
+    'month_view'        => [
         'month'            => $requestedMonth,
         'month_label'      => $monthLabelFr,
         'prev_month'       => $prevMonth,
@@ -825,16 +884,24 @@ echo json_encode([
         'can_next'         => ($nextMonthCandidate <= $currentMonth),
         'available_months' => $availableMonths,
         'totals'           => [
-            'days_measured' => count($mStatsMap),
-            'tn_avg'        => $tnCnt > 0 ? round($tnSum / $tnCnt, 1) : null,
-            'tx_avg'        => $txCnt > 0 ? round($txSum / $txCnt, 1) : null,
-            'tn_min'        => $mTnMin,
-            'tx_max'        => $mTxMax,
-            'rain_total'    => $mRainTotal,
-            'rain_days'     => $mRainDays,
-            'gust_max'      => $mGustMax,
-            'djc_total'     => round($mDjcTotal, 1),
-            'djf_total'     => round($mDjfTotal, 1),
+            'days_measured'    => count($mStatsMap),
+            'tn_avg'           => $tnCnt > 0 ? round($tnSum / $tnCnt, 1) : null,
+            'tx_avg'           => $txCnt > 0 ? round($txSum / $txCnt, 1) : null,
+            'tn_min'           => $mTnMin,
+            'tx_max'           => $mTxMax,
+            'rain_total'       => $mRainTotal,
+            'rain_days'        => $mRainDays,
+            'gust_max'         => $mGustMax,
+            'djc_total'        => round($mDjcTotal, 1),
+            'djf_total'        => round($mDjfTotal, 1),
+            'forecast_compare' => [
+                'compared_days' => $cmpDaysCount,
+                'mae_temp'      => $cmpAbsTempErrCnt > 0 ? round($cmpAbsTempErrSum / $cmpAbsTempErrCnt, 1) : null,
+                'real_rain_mm'  => round($cmpRealRainSum, 1),
+                'fc_rain_mm'    => round($cmpFcRainSum, 1),
+                'real_sun_h'    => $cmpHasRealSun ? round($cmpRealSunSum, 1) : null,
+                'fc_sun_h'      => round($cmpFcSunSum, 1),
+            ],
         ],
         'days'             => $monthDaysOut,
     ],

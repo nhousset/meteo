@@ -12,15 +12,17 @@
   - `run.sh`: Script Bash exécutable (`chmod +x`) construisant et lançant `meteo-bresser` sur les ports `6584` et `6585`.
   - `Dockerfile`: Basé sur `php:8.3-apache` avec `sqlite3`, `openssl`, configuration SSL `:443` compatible Bresser et limite d'upload PHP portée à `128M`.
 - `src/`:
-  - `src/config.php`: `STATION_ID` (`1`), `SECRET_KEY` (`1`), `TIMEZONE` (`Europe/Paris`), chemins SQLite et rétention.
-  - `src/db.php`: Initialisation PDO SQLite 3 (`WAL`), tables `readings`, `daily_stats`, `meta`, reconstruction des résumés journaliers et migration automatique des éventuels anciens fichiers `.jsonl`.
-  - `src/api/meteo.php`: Endpoint d'ingestion compatible WSLink natif (`wsid`/`wspw`), Wunderground (`ID`/`PASSWORD`) et Ecowitt (`POST`).
+  - `src/config.php`: `STATION_ID` (`1`), `SECRET_KEY` (`1`), `TIMEZONE` (`Europe/Paris`), localisation prévisions **Champagne-sur-Seine (77430, France)** (`48.3979, 2.7979`), chemins SQLite et rétention.
+  - `src/db.php`: Initialisation PDO SQLite 3 (`WAL`), tables `readings`, `daily_stats`, `forecasts`, `meta`, reconstruction des résumés journaliers et migration automatique des éventuels anciens fichiers `.jsonl`.
+  - `src/forecast.php`: Synchronisation Open-Meteo à 14 jours et figeage automatique quotidien dans la table `forecasts` (`WHERE forecasts.date_local > :today_freeze`) pour conserver l'historique exact « Prévision vs Réel ».
+  - `src/api/meteo.php`: Endpoint d'ingestion compatible WSLink natif (`wsid`/`wspw`), Wunderground (`ID`/`PASSWORD`) et Ecowitt (`POST`), déclenchant en tâche de fond l'archivage quotidien des prévisions.
   - `src/api/data.php`: Endpoint JSON alimentant le dashboard à partir de SQLite (`current`, `periods`, `wind_rose`, `evolution_series`, `history`, `last_diagnostic`).
-  - `src/api/tableaux.php`: Endpoint SQLite des tableaux horaires/demi-horaires, du tableau mensuel par journée, des records mensuels, du cumul maxi 1 h, des DJU COSTIC (base 18 °C) et de la climatologie Tn–Tx.
+  - `src/api/tableaux.php`: Endpoint SQLite des tableaux horaires/demi-horaires, du tableau mensuel par journée enrichi de la comparaison **Prévision vs Réel**, des records mensuels, du cumul maxi 1 h et des DJU COSTIC (base 18 °C).
+  - `src/api/previsions.php`: Endpoint JSON des prévisions à 14 jours sur Champagne-sur-Seine (77430) et statistiques d'écart Prévision vs Réel.
   - `src/api/live.php`: Endpoint JSON local avec CORS (`Access-Control-Allow-Origin: *`) exposant les mesures en direct (`temperature`, `humidity`, `pressure`, `wind_speed`, `rain_daily`, `indoor_temperature`, extrêmes du jour) pour intégration dans d'autres applications locales (`?fields=...`, `?flat=1`, `?history=N`).
-  - `src/api/backup.php`: Endpoint de statistiques, téléchargement à chaud (`?action=download`) et restauration/fusion (`?action=upload`, `?action=restore_safety`) de la base SQLite.
+  - `src/api/backup.php`: Endpoint de statistiques, téléchargement à chaud (`?action=download`) et restauration/fusion (`?action=upload`, `?action=restore_safety`) de la base SQLite (incluant `readings` et `forecasts`).
   - `src/data/.htaccess`: `Require all denied` interdisant tout téléchargement HTTP direct des fichiers `.sqlite`.
-  - `src/index.php` & `src/assets/style.css`: Dashboard météo sombre responsive (7 onglets : Actuel, Vent, Intérieur, Évolution, Tableaux, Sauvegarde, Aide).
+  - `src/index.php` & `src/assets/style.css`: Dashboard météo sombre responsive (8 onglets : Actuel, Vent, Intérieur, Évolution, Tableaux, Prévisions, Sauvegarde, Aide).
 
 ## Coding Standards
 - Convert imperial units (`tempf`, `dewptf`, `baromin`, `windspeedmph`, `windgustmph`, `dailyrainin`, `rainin`) and WSLink `m/s` wind speeds (`t1ws`, `t1wgust`) to metric (`°C`, `hPa`, `km/h`, `mm`) upon ingestion.

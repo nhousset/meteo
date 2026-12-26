@@ -127,6 +127,14 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                         <span>Tableaux</span>
                     </button>
 
+                    <button type="button" class="nav-tab" id="tab-previsions" role="tab" aria-selected="false" data-tab="previsions">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+                            <circle cx="12" cy="12" r="4"/>
+                        </svg>
+                        <span>Prévisions</span>
+                    </button>
+
                     <button type="button" class="nav-tab" id="tab-sauvegarde" role="tab" aria-selected="false" data-tab="sauvegarde">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                             <ellipse cx="12" cy="5" rx="9" ry="3"/>
@@ -595,6 +603,22 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                                     </div>
                                 </div>
                             </div>
+
+                            <!-- 7. Prévision archivée pour cette journée (Champagne-sur-Seine 77430) -->
+                            <div class="clim-band clim-band-fc" id="clim-fc-band" hidden>
+                                <div class="clim-band-left">
+                                    <span class="clim-band-icon" id="clim-fc-emoji" style="font-size:1.35rem;" aria-hidden="true">⛅</span>
+                                    <div>
+                                        <div class="clim-band-title" id="clim-fc-title">Prévision archivée</div>
+                                        <div class="clim-band-sub" id="clim-fc-sub">Champagne-sur-Seine (77430)</div>
+                                    </div>
+                                </div>
+                                <div class="clim-band-right">
+                                    <div class="clim-dju-vals" id="clim-fc-vals">
+                                        <span>—</span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Colonne droite : Graphique à barres flottantes Tn–Tx -->
@@ -640,7 +664,7 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                     </div>
                 </div>
 
-                <!-- SOUS-VUE B : PAR JOURNÉE (TABLEAU MENSUEL) -->
+                <!-- SOUS-VUE B : PAR JOURNÉE (TABLEAU MENSUEL + COMPARAISON PRÉVISION / RÉEL) -->
                 <div class="tableaux-subview" id="subview-tab-month" hidden>
                     <!-- Bandeau récapitulatif du mois -->
                     <div class="month-kpi-strip" aria-label="Bilan mensuel">
@@ -653,7 +677,7 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                             <span class="month-kpi-val" id="mkpi-tx-avg">—</span>
                         </div>
                         <div class="month-kpi-box">
-                            <span class="month-kpi-label">Cumul précipitations</span>
+                            <span class="month-kpi-label">Pluie (Réel vs Prévu)</span>
                             <span class="month-kpi-val" id="mkpi-rain">—</span>
                         </div>
                         <div class="month-kpi-box">
@@ -664,24 +688,29 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                             <span class="month-kpi-label">Cumul DJU (base 18 °C)</span>
                             <span class="month-kpi-val" id="mkpi-dju">—</span>
                         </div>
+                        <div class="month-kpi-box">
+                            <span class="month-kpi-label">Fiabilité Prévisions (Soleil &amp; ΔT)</span>
+                            <span class="month-kpi-val" id="mkpi-fc-cmp">—</span>
+                        </div>
                     </div>
 
                     <div class="ic-table-card">
                         <div class="ic-table-scroll">
-                            <table class="ic-table" aria-label="Tableau climatologique mensuel par journée">
+                            <table class="ic-table" aria-label="Tableau climatologique mensuel par journée avec comparaison Prévision / Réel">
                                 <thead>
                                     <tr>
                                         <th>Jour</th>
-                                        <th>Tempé. min</th>
-                                        <th>Tempé. max</th>
-                                        <th>Précip.</th>
-                                        <th>Rafale max</th>
+                                        <th>Ciel &amp; Soleil (Prévu / Réel)</th>
+                                        <th>Tempé. min (Réel / Prévu)</th>
+                                        <th>Tempé. max (Réel / Prévu)</th>
+                                        <th>Précip. (Réel / Prévu)</th>
+                                        <th>Rafale max (Réel / Prévu)</th>
                                         <th>DJU Chauffe</th>
                                         <th>Temps observé</th>
                                     </tr>
                                 </thead>
                                 <tbody id="tbody-monthly-table">
-                                    <tr><td colspan="7">Chargement du mois…</td></tr>
+                                    <tr><td colspan="8">Chargement du mois…</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -690,7 +719,51 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             </div>
 
             <!-- ==============================================================
-                 ONGLET 6 : SAUVEGARDE & RESTAURATION SQLITE (DOWNLOAD / UPLOAD)
+                 ONGLET 6 : PRÉVISIONS MÉTÉO À 14 JOURS (CHAMPAGNE-SUR-SEINE, 77430)
+                 ============================================================== -->
+            <div class="tab-view" id="view-previsions" role="tabpanel" aria-labelledby="tab-previsions" hidden>
+                <div class="forecast-top-bar">
+                    <div>
+                        <h2 class="forecast-loc-title">
+                            <span>📍</span>
+                            <span id="fc-loc-name"><?= htmlspecialchars(FORECAST_LOCATION_NAME, ENT_QUOTES, 'UTF-8') ?></span>
+                        </h2>
+                        <p class="forecast-loc-meta" id="fc-sync-info">
+                            Prévisions à 14 jours sauvegardées automatiquement chaque jour dans SQLite pour la comparaison « Prévision vs Réel » du tableau quotidien.
+                        </p>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="btn-refresh-forecast">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+                            <polyline points="21 3 21 9 15 9"/>
+                        </svg>
+                        <span id="btn-refresh-forecast-label">Actualiser les prévisions</span>
+                    </button>
+                </div>
+
+                <!-- Graphique d'évolution des prévisions sur 14 jours (Tn, Tx & Pluie) -->
+                <section class="forecast-chart-card" aria-labelledby="fc-chart-title">
+                    <div class="evo-chart-head">
+                        <h3 class="clim-chart-title" id="fc-chart-title">Tendance à 14 jours — Températures (°C) &amp; Pluie prévue (mm)</h3>
+                        <div class="evo-badges">
+                            <span class="evo-stat-item"><span class="evo-pill pill-temp-max">Tx max</span></span>
+                            <span class="evo-stat-item"><span class="evo-pill pill-hum-min">Tn min</span></span>
+                            <span class="evo-stat-item"><span class="evo-pill pill-rain-tot">Pluie (mm)</span></span>
+                        </div>
+                    </div>
+                    <div class="forecast-chart-box">
+                        <canvas id="chart-forecast-14d"></canvas>
+                    </div>
+                </section>
+
+                <!-- Grille des 14 cartes journalières -->
+                <div class="forecast-14-grid" id="forecast-14-grid" aria-live="polite">
+                    <div class="empty-evo-box">Chargement des prévisions à 14 jours pour Champagne-sur-Seine…</div>
+                </div>
+            </div>
+
+            <!-- ==============================================================
+                 ONGLET 7 : SAUVEGARDE & RESTAURATION SQLITE (DOWNLOAD / UPLOAD)
                  ============================================================== -->
             <div class="tab-view" id="view-sauvegarde" role="tabpanel" aria-labelledby="tab-sauvegarde" hidden>
                 <div class="backup-layout">
@@ -1022,6 +1095,7 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             climSeriesMode: 'recent',
             climSeriesManual: false,
             climChart: null,
+            forecastChart: null,
             lastTableauxPayload: null
         };
 
@@ -2104,7 +2178,7 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
         }
 
         function activerOnglet(tabName) {
-            const validTabs = ['actuel', 'vent', 'interieur', 'evolution', 'tableaux', 'sauvegarde', 'aide'];
+            const validTabs = ['actuel', 'vent', 'interieur', 'evolution', 'tableaux', 'previsions', 'sauvegarde', 'aide'];
             const target = validTabs.includes(tabName) ? tabName : 'actuel';
             state.activeTab = target;
 
@@ -2129,6 +2203,9 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             } else if (target === 'tableaux') {
                 chargerTableaux();
                 if (state.climChart) state.climChart.resize();
+            } else if (target === 'previsions') {
+                chargerPrevisions14Jours(false);
+                if (state.forecastChart) state.forecastChart.resize();
             } else if (target === 'sauvegarde') {
                 chargerInfosSauvegarde();
             }
@@ -2300,6 +2377,26 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
 
             setTxt('clim-djc-val', s.dju && isNum(s.dju.djc) ? fmtPoint(s.dju.djc, 1) : '—');
             setTxt('clim-djf-val', s.dju && isNum(s.dju.djf) ? fmtPoint(s.dju.djf, 1) : '—');
+
+            // Bandeau de la prévision archivée pour cette journée
+            const fcBand = document.getElementById('clim-fc-band');
+            if (fcBand) {
+                if (s.forecast) {
+                    const fc = s.forecast;
+                    setTxt('clim-fc-emoji', fc.weather_icon || '⛅');
+                    setTxt('clim-fc-title', `Prévision : ${fc.weather_label || '—'}`);
+                    setTxt('clim-fc-sub', `Champagne-sur-Seine · capturée le ${fc.captured_date || s.date}`);
+                    const fcValsEl = document.getElementById('clim-fc-vals');
+                    if (fcValsEl) {
+                        const tLine = `<strong>${fmtPoint(fc.temp_min, 1)}° / ${fmtPoint(fc.temp_max, 1)}°</strong> prévu`;
+                        const rLine = `🌧️ ${fmtPoint(fc.precip_mm ?? 0, 1)} mm · ☀️ ${fmtPoint(fc.sunshine_hours ?? 0, 1)} h`;
+                        fcValsEl.innerHTML = `<span>${tLine}</span><span>${rLine}</span>`;
+                    }
+                    fcBand.hidden = false;
+                } else {
+                    fcBand.hidden = true;
+                }
+            }
         }
 
         const climFloatingLabelsPlugin = {
@@ -2517,6 +2614,18 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             tbody.innerHTML = html;
         }
 
+        function badgeDeltaTemperature(realVal, fcVal) {
+            if (!isNum(realVal) || !isNum(fcVal)) return '';
+            const diff = Number(realVal) - Number(fcVal);
+            const absDiff = Math.abs(diff);
+            const sign = diff > 0.04 ? '+' : '';
+            let cls = 'is-good';
+            if (absDiff > 1.5) {
+                cls = diff > 0 ? 'is-warm' : 'is-cool';
+            }
+            return `<span class="ic-delta-pill ${cls}">${sign}${diff.toFixed(1)}°</span>`;
+        }
+
         function rendreTableauMensuel(monthView) {
             if (!monthView) return;
             const tbody = document.getElementById('tbody-monthly-table');
@@ -2540,20 +2649,40 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             }
 
             const tot = monthView.totals || {};
+            const fcCmp = tot.forecast_compare || {};
             const setTxt = (id, v) => {
                 const n = document.getElementById(id);
                 if (n) n.textContent = v;
             };
             setTxt('mkpi-tn-avg', isNum(tot.tn_avg) ? `${fmtPoint(tot.tn_avg, 1)} °C (min ${fmtPoint(tot.tn_min, 1)}°)` : '—');
             setTxt('mkpi-tx-avg', isNum(tot.tx_avg) ? `${fmtPoint(tot.tx_avg, 1)} °C (max ${fmtPoint(tot.tx_max, 1)}°)` : '—');
-            setTxt('mkpi-rain', isNum(tot.rain_total) ? `${fmtPoint(tot.rain_total, 1)} mm (${tot.rain_days || 0} j ≥ 1 mm)` : '—');
+
+            if (isNum(tot.rain_total)) {
+                const rainCmpTxt = fcCmp.compared_days > 0
+                    ? ` · Prévu ${fmtPoint(fcCmp.fc_rain_mm, 1)} mm`
+                    : ` (${tot.rain_days || 0} j ≥ 1 mm)`;
+                setTxt('mkpi-rain', `${fmtPoint(tot.rain_total, 1)} mm${rainCmpTxt}`);
+            } else {
+                setTxt('mkpi-rain', '—');
+            }
+
             setTxt('mkpi-gust', isNum(tot.gust_max) ? `${fmtPoint(tot.gust_max, 1)} km/h` : '—');
             setTxt('mkpi-dju', `${fmtPoint(tot.djc_total ?? 0, 1)} DJC · ${fmtPoint(tot.djf_total ?? 0, 1)} DJF`);
+
+            if (fcCmp.compared_days > 0) {
+                const maeTxt = isNum(fcCmp.mae_temp) ? `±${fmtPoint(fcCmp.mae_temp, 1)}°C` : '—';
+                const sunTxt = isNum(fcCmp.real_sun_h)
+                    ? `☀️ ${fmtPoint(fcCmp.real_sun_h, 1)}h / ${fmtPoint(fcCmp.fc_sun_h, 1)}h prév.`
+                    : `☀️ ${fmtPoint(fcCmp.fc_sun_h, 1)}h prév.`;
+                setTxt('mkpi-fc-cmp', `${maeTxt} · ${sunTxt}`);
+            } else {
+                setTxt('mkpi-fc-cmp', 'Archivage auto actif');
+            }
 
             if (!tbody) return;
             const days = Array.isArray(monthView.days) ? monthView.days : [];
             if (days.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1.6rem;">Aucune donnée pour ce mois.</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.6rem;">Aucune donnée pour ce mois.</td></tr>';
                 return;
             }
 
@@ -2562,34 +2691,85 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
             </svg>`;
 
             tbody.innerHTML = days.map(d => {
+                const fc = d.forecast || null;
                 const rowClasses = [];
-                if (d.has_data) rowClasses.push('is-clickable');
+                if (d.has_data || fc) rowClasses.push('is-clickable');
                 else rowClasses.push('is-empty-day');
                 if (d.is_weekend) rowClasses.push('ic-day-weekend');
 
-                const tnBar = couleurBarreThermique(d.temp_min);
-                const txBar = couleurBarreThermique(d.temp_max);
-                const rBar = couleurBarrePluie(d.rain_total);
+                const tnBar = couleurBarreThermique(isNum(d.temp_min) ? d.temp_min : fc?.temp_min);
+                const txBar = couleurBarreThermique(isNum(d.temp_max) ? d.temp_max : fc?.temp_max);
+                const rBar = couleurBarrePluie(isNum(d.rain_total) ? d.rain_total : fc?.precip_mm);
 
-                const tnCell = isNum(d.temp_min)
-                    ? `<strong>${fmtPoint(d.temp_min, 1)}</strong> <span class="ic-unit">°C</span>`
-                    : '—';
-                const txCell = isNum(d.temp_max)
-                    ? `<strong>${fmtPoint(d.temp_max, 1)}</strong> <span class="ic-unit">°C</span>`
-                    : '—';
-                const rainCell = isNum(d.rain_total)
-                    ? `<strong>${fmtPoint(d.rain_total, 1)}</strong> <span class="ic-unit">mm</span>`
-                    : '—';
+                // Colonne Ciel & Soleil (Prévu / Réel)
+                let skySunCell = '—';
+                if (fc || isNum(d.sun_hours)) {
+                    const skyMain = fc
+                        ? `<span class="ic-sky-main"><span>${fc.weather_icon || '⛅'}</span><span>${escapeHtml(fc.weather_label || 'Prévu')}</span></span>`
+                        : '';
+                    let sunSub = '';
+                    if (isNum(d.sun_hours) && fc && isNum(fc.sunshine_hours)) {
+                        sunSub = `<span class="ic-sun-cmp">☀️ Réel ${fmtPoint(d.sun_hours, 1)} h / Prévu ${fmtPoint(fc.sunshine_hours, 1)} h</span>`;
+                    } else if (fc && isNum(fc.sunshine_hours)) {
+                        sunSub = `<span class="ic-sun-cmp">☀️ Soleil prévu : ${fmtPoint(fc.sunshine_hours, 1)} h</span>`;
+                    } else if (isNum(d.sun_hours)) {
+                        sunSub = `<span class="ic-sun-cmp">☀️ Soleil réel : ${fmtPoint(d.sun_hours, 1)} h</span>`;
+                    }
+                    skySunCell = `<div class="ic-sky-cell">${skyMain}${sunSub}</div>`;
+                }
 
-                const gustCell = isNum(d.gust_max)
-                    ? `<div class="ic-gust-cell">
+                // Température min (Réel + Prévu + écart)
+                let tnCell = '—';
+                if (isNum(d.temp_min)) {
+                    const sub = fc && isNum(fc.temp_min)
+                        ? `<span class="ic-fc-sub">Prévu ${fmtPoint(fc.temp_min, 1)}°${badgeDeltaTemperature(d.temp_min, fc.temp_min)}</span>`
+                        : '';
+                    tnCell = `<strong>${fmtPoint(d.temp_min, 1)}</strong> <span class="ic-unit">°C</span>${sub}`;
+                } else if (fc && isNum(fc.temp_min)) {
+                    tnCell = `<span class="ic-fc-only">Prévu ${fmtPoint(fc.temp_min, 1)} °C</span>`;
+                }
+
+                // Température max (Réel + Prévu + écart)
+                let txCell = '—';
+                if (isNum(d.temp_max)) {
+                    const sub = fc && isNum(fc.temp_max)
+                        ? `<span class="ic-fc-sub">Prévu ${fmtPoint(fc.temp_max, 1)}°${badgeDeltaTemperature(d.temp_max, fc.temp_max)}</span>`
+                        : '';
+                    txCell = `<strong>${fmtPoint(d.temp_max, 1)}</strong> <span class="ic-unit">°C</span>${sub}`;
+                } else if (fc && isNum(fc.temp_max)) {
+                    txCell = `<span class="ic-fc-only">Prévu ${fmtPoint(fc.temp_max, 1)} °C</span>`;
+                }
+
+                // Précipitations (Réel + Prévu + probabilité)
+                let rainCell = '—';
+                if (isNum(d.rain_total)) {
+                    let sub = '';
+                    if (fc && isNum(fc.precip_mm)) {
+                        const prob = isNum(fc.precip_prob) ? ` (${fc.precip_prob}%)` : '';
+                        sub = `<span class="ic-fc-sub">Prévu ${fmtPoint(fc.precip_mm, 1)} mm${prob}</span>`;
+                    }
+                    rainCell = `<strong>${fmtPoint(d.rain_total, 1)}</strong> <span class="ic-unit">mm</span>${sub}`;
+                } else if (fc && isNum(fc.precip_mm)) {
+                    const prob = isNum(fc.precip_prob) ? ` (${fc.precip_prob}%)` : '';
+                    rainCell = `<span class="ic-fc-only">Prévu ${fmtPoint(fc.precip_mm, 1)} mm${prob}</span>`;
+                }
+
+                // Rafale max (Réel + disque sectoriel + Prévu)
+                let gustCell = '—';
+                if (isNum(d.gust_max)) {
+                    const sub = fc && isNum(fc.gust_max)
+                        ? `<span class="ic-fc-sub">Prévu ${Math.round(Number(fc.gust_max))} km/h</span>`
+                        : '';
+                    gustCell = `<div class="ic-gust-cell">
                         <div class="ic-gust-lines">
-                            <strong>${fmtPoint(d.gust_max, 1)}</strong>
-                            <span class="ic-unit">km/h</span>
+                            <span><strong>${fmtPoint(d.gust_max, 1)}</strong> <span class="ic-unit">km/h</span></span>
+                            ${sub}
                         </div>
                         ${svgDisqueSecteurRafale(d.gust_sector, d.gust_cardinal)}
-                    </div>`
-                    : '—';
+                    </div>`;
+                } else if (fc && isNum(fc.gust_max)) {
+                    gustCell = `<span class="ic-fc-only">Prévu ${Math.round(Number(fc.gust_max))} km/h</span>`;
+                }
 
                 const djcCell = isNum(d.djc) ? `${fmtPoint(d.djc, 1)}` : '—';
 
@@ -2600,10 +2780,12 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                     }).join('') + `</div>`
                     : '';
 
-                const dataAttr = d.has_data ? ` data-day-date="${escapeHtml(d.date)}" title="Voir le détail horaire et le résumé du ${escapeHtml(d.label)}"` : '';
+                const clickable = d.has_data || Boolean(fc);
+                const dataAttr = clickable ? ` data-day-date="${escapeHtml(d.date)}" title="Voir le détail horaire et le résumé du ${escapeHtml(d.label)}"` : '';
 
                 return `<tr class="${rowClasses.join(' ')}"${dataAttr}>
                     <td><span class="ic-day-link">${calIcon}<span>${escapeHtml(d.label)}</span></span></td>
+                    <td>${skySunCell}</td>
                     <td class="has-bar" style="--bar-color:${tnBar}">${tnCell}</td>
                     <td class="has-bar" style="--bar-color:${txBar}">${txCell}</td>
                     <td class="has-bar" style="--bar-color:${rBar}">${rainCell}</td>
@@ -2766,6 +2948,212 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                         chargerTableaux();
                     }
                 });
+            }
+        }
+
+        /* ==================================================================
+           Onglet Prévisions Météo à 14 Jours (Champagne-sur-Seine, 77430)
+           ================================================================== */
+
+        function rendreGraphiquePrevisions14Jours(days) {
+            if (!window.Chart || !Array.isArray(days) || days.length === 0) return;
+            const canvas = document.getElementById('chart-forecast-14d');
+            if (!canvas) return;
+
+            const labels = days.map(d => d.chart_label || d.date);
+            const txSeries = days.map(d => (isNum(d.temp_max) ? Number(d.temp_max) : null));
+            const tnSeries = days.map(d => (isNum(d.temp_min) ? Number(d.temp_min) : null));
+            const rainSeries = days.map(d => (isNum(d.precip_mm) ? Number(d.precip_mm) : 0));
+
+            if (state.forecastChart) {
+                state.forecastChart.destroy();
+                state.forecastChart = null;
+            }
+
+            state.forecastChart = new window.Chart(canvas.getContext('2d'), {
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: 'Tempé. max (°C)',
+                            data: txSeries,
+                            yAxisID: 'yTemp',
+                            borderColor: '#ef4444',
+                            backgroundColor: 'rgba(239, 68, 68, 0.15)',
+                            borderWidth: 2.2,
+                            pointRadius: 3,
+                            tension: 0.3
+                        },
+                        {
+                            type: 'line',
+                            label: 'Tempé. min (°C)',
+                            data: tnSeries,
+                            yAxisID: 'yTemp',
+                            borderColor: '#38bdf8',
+                            backgroundColor: 'rgba(56, 189, 248, 0.12)',
+                            borderWidth: 2.2,
+                            pointRadius: 3,
+                            tension: 0.3
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Pluie prévue (mm)',
+                            data: rainSeries,
+                            yAxisID: 'yRain',
+                            backgroundColor: 'rgba(0, 196, 240, 0.42)',
+                            borderColor: '#00c4f0',
+                            borderWidth: 1,
+                            borderRadius: 3,
+                            maxBarThickness: 26
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    animation: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#0f171e',
+                            borderColor: 'rgba(255,255,255,0.18)',
+                            borderWidth: 1
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#cdd5dd', font: { size: 11 } }
+                        },
+                        yTemp: {
+                            type: 'linear',
+                            position: 'left',
+                            grid: { color: 'rgba(255,255,255,0.07)' },
+                            ticks: { color: '#cdd5dd', font: { size: 11 }, callback: v => `${v}°` }
+                        },
+                        yRain: {
+                            type: 'linear',
+                            position: 'right',
+                            beginAtZero: true,
+                            suggestedMax: 10,
+                            grid: { drawOnChartArea: false },
+                            ticks: { color: '#5bc0f8', font: { size: 11 }, callback: v => `${v} mm` }
+                        }
+                    }
+                }
+            });
+        }
+
+        function rendreCartesPrevisions14Jours(days) {
+            const grid = document.getElementById('forecast-14-grid');
+            if (!grid) return;
+
+            if (!Array.isArray(days) || days.length === 0) {
+                grid.innerHTML = '<div class="empty-evo-box" style="grid-column:1/-1;">Aucune prévision disponible pour le moment. Vérifiez la connexion Internet du serveur puis cliquez sur Actualiser.</div>';
+                return;
+            }
+
+            grid.innerHTML = days.map(d => {
+                const probTxt = isNum(d.precip_prob) ? ` (${d.precip_prob}%)` : '';
+                const gustCard = d.wind_cardinal ? ` · ${escapeHtml(d.wind_cardinal)}` : '';
+                let todayRealBox = '';
+
+                if (d.is_today && d.actual) {
+                    const a = d.actual;
+                    const parts = [];
+                    if (isNum(a.temp_min) || isNum(a.temp_max)) {
+                        parts.push(`T° ${fmtPoint(a.temp_min, 1)}° / ${fmtPoint(a.temp_max, 1)}°`);
+                    }
+                    if (isNum(a.rain_total)) {
+                        parts.push(`Pluie ${fmtPoint(a.rain_total, 1)} mm`);
+                    }
+                    if (parts.length > 0) {
+                        todayRealBox = `<div class="fc-today-real"><strong>Réel en cours :</strong><br>${parts.join(' · ')}</div>`;
+                    }
+                }
+
+                return `<article class="fc-day-card${d.is_today ? ' is-today' : ''}">
+                    <div>
+                        <div class="fc-card-head">
+                            <span class="fc-card-day">${escapeHtml(d.title_fr)}</span>
+                            <span class="fc-card-date">${escapeHtml(d.sub_fr)}</span>
+                        </div>
+                        <div class="fc-card-sky">
+                            <span class="fc-card-emoji" aria-hidden="true">${d.weather_icon || '⛅'}</span>
+                            <span class="fc-card-wlabel">${escapeHtml(d.weather_label || '—')}</span>
+                        </div>
+                    </div>
+
+                    <div class="fc-card-temps">
+                        <span class="fc-temp-min" title="Température minimale prévue">${fmtPoint(d.temp_min, 1)}°</span>
+                        <span class="ic-unit">/</span>
+                        <span class="fc-temp-max" title="Température maximale prévue">${fmtPoint(d.temp_max, 1)}°C</span>
+                    </div>
+
+                    <div class="fc-card-metrics">
+                        <div class="fc-metric-row">
+                            <span class="fc-metric-key">☀️ Soleil</span>
+                            <span class="fc-metric-val is-sun">${isNum(d.sunshine_hours) ? fmtPoint(d.sunshine_hours, 1) + ' h' : '—'}</span>
+                        </div>
+                        <div class="fc-metric-row">
+                            <span class="fc-metric-key">🌧️ Pluie</span>
+                            <span class="fc-metric-val is-rain">${isNum(d.precip_mm) ? fmtPoint(d.precip_mm, 1) + ' mm' + probTxt : '0.0 mm'}</span>
+                        </div>
+                        <div class="fc-metric-row">
+                            <span class="fc-metric-key">💨 Rafales</span>
+                            <span class="fc-metric-val">${isNum(d.gust_max) ? Math.round(Number(d.gust_max)) + ' km/h' + gustCard : '—'}</span>
+                        </div>
+                    </div>
+                    ${todayRealBox}
+                </article>`;
+            }).join('');
+        }
+
+        async function chargerPrevisions14Jours(force = false) {
+            const btn = document.getElementById('btn-refresh-forecast');
+            const btnLbl = document.getElementById('btn-refresh-forecast-label');
+            const syncInfo = document.getElementById('fc-sync-info');
+
+            if (force && btn) {
+                btn.disabled = true;
+                if (btnLbl) btnLbl.textContent = 'Synchronisation…';
+            }
+
+            try {
+                const url = `api/previsions.php?${force ? 'refresh=1&' : ''}_=${Date.now()}`;
+                const res = await fetch(url, { cache: 'no-store' });
+                const payload = await res.json();
+                if (!res.ok || !payload || payload.ok !== true) {
+                    throw new Error(payload?.error || `HTTP ${res.status}`);
+                }
+
+                if (syncInfo) {
+                    const lastFr = payload.sync?.last_sync_fr
+                        ? `Dernière mise à jour : ${payload.sync.last_sync_fr} · `
+                        : '';
+                    const acc = payload.accuracy;
+                    const accTxt = acc && acc.compared_days > 0 && isNum(acc.mae_tx)
+                        ? `Historique comparé : ${acc.compared_days} j (écart moyen Tx ±${fmtPoint(acc.mae_tx, 1)} °C).`
+                        : 'Chaque jour, la prévision (soleil, pluie, T°, vent) est figée dans SQLite pour votre tableau quotidien « Prévision vs Réel ».';
+                    syncInfo.textContent = lastFr + accTxt;
+                }
+
+                rendreGraphiquePrevisions14Jours(payload.forecast_days || []);
+                rendreCartesPrevisions14Jours(payload.forecast_days || []);
+            } catch (err) {
+                console.error('Erreur chargement prévisions 14 jours :', err);
+            } finally {
+                if (btn) btn.disabled = false;
+                if (btnLbl) btnLbl.textContent = 'Actualiser les prévisions';
+            }
+        }
+
+        function initialiserPrevisions() {
+            const btn = document.getElementById('btn-refresh-forecast');
+            if (btn) {
+                btn.addEventListener('click', () => chargerPrevisions14Jours(true));
             }
         }
 
@@ -3024,6 +3412,8 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
                 actualiserBoutonsDate();
                 if (state.activeTab === 'tableaux') {
                     chargerTableaux();
+                } else if (state.activeTab === 'previsions') {
+                    chargerPrevisions14Jours(false);
                 } else if (state.activeTab === 'sauvegarde') {
                     chargerInfosSauvegarde();
                 }
@@ -3212,13 +3602,17 @@ $localApiFlatUrlSafe = htmlspecialchars($localApiUrl . '?flat=1', ENT_QUOTES, 'U
         window.addEventListener('DOMContentLoaded', () => {
             initialiserInfosUrlAide();
             initialiserTableaux();
+            initialiserPrevisions();
             initialiserGestionSauvegarde();
             // Dessiner immédiatement les instruments à vide avant même la réponse réseau
             mettreAJourTousLesInstruments(null);
 
             const initialHash = window.location.hash.replace(/^#/, '').toLowerCase();
-            if (['actuel', 'vent', 'interieur', 'evolution', 'tableaux', 'sauvegarde', 'aide'].includes(initialHash)) {
+            if (['actuel', 'vent', 'interieur', 'evolution', 'tableaux', 'previsions', 'sauvegarde', 'aide'].includes(initialHash)) {
                 activerOnglet(initialHash);
+            } else {
+                // Assurer l'archivage silencieux des prévisions du jour même depuis l'onglet Actuel
+                fetch(`api/previsions.php?_=${Date.now()}`, { cache: 'no-store' }).catch(() => {});
             }
 
             actualiserBoutonsDate();

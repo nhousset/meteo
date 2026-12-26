@@ -133,6 +133,22 @@ function initialiserSchemaSqlite(PDO $pdo): void
             key   TEXT PRIMARY KEY,
             value TEXT NOT NULL
         );
+
+        CREATE TABLE IF NOT EXISTS forecasts (
+            date_local     TEXT PRIMARY KEY,
+            weather_code   INTEGER,
+            temp_min       REAL,
+            temp_max       REAL,
+            precip_mm      REAL,
+            precip_prob    INTEGER,
+            wind_max       REAL,
+            gust_max       REAL,
+            wind_dir       INTEGER,
+            sunshine_hours REAL,
+            uv_max         REAL,
+            captured_date  TEXT    NOT NULL,
+            updated_at     INTEGER NOT NULL
+        );
     SQL);
 }
 

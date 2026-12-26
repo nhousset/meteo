@@ -19,8 +19,11 @@ Serveur autonome et léger écrit en **PHP 8.3 vanilla** (zéro framework, zéro
 - **Ingestion locale 100 % compatible Bresser / WSLink** :
   - Port **HTTPS `6585`** compatible avec les puces Wi-Fi Bresser (`@SECLEVEL=1`, certificat RSA-2048 auto-signé et suites `AES128-SHA` / `AES256-SHA`) et port **HTTP `6584`** pour le dashboard web.
   - Supporte le format natif **WSLink** (`/data/upload.php?wsid=...&wspw=...`), le protocole **Wunderground** (`/weatherstation/updateweatherstation.php?ID=...&PASSWORD=...`) et **Ecowitt (`POST`)**.
-- **Tableau de bord Mode Sombre (7 onglets)** :
-  - **Actuel**, **Vent**, **Intérieur**, **Évolution** (Jour / Semaine / Mois via Chart.js), **Tableaux** (tableau demi-horaire/horaire, tableau mensuel par journée, fiche résumé climatologique avec records du mois, cumul maxi 1 h, **DJU Chauffe/Froid base 18 °C** et graphique d'amplitude Tn–Tx), **Sauvegarde** (Download / Upload SQLite) et **Aide** (paramètres WSLink + API locale + diagnostic).
+- **Prévisions météo à 14 jours & Historique « Prévision vs Réel » (Champagne-sur-Seine, 77430)** :
+  - Récupération automatique à 14 jours via Open-Meteo (sans clé API) configurée sur **Champagne-sur-Seine (77430, France)** (`48.3979°N, 2.7979°E`).
+  - **Archivage et figeage quotidien automatique dans SQLite (`forecasts`)** : chaque jour, la prévision (ciel, durée d'ensoleillement, pluie et probabilité, Tn/Tx, rafales) est sauvegardée puis **figée** dès que la journée débute afin d'offrir dans le tableau quotidien une comparaison fidèle **Prévision vs Réel**.
+- **Tableau de bord Mode Sombre (8 onglets)** :
+  - **Actuel**, **Vent**, **Intérieur**, **Évolution** (Jour / Semaine / Mois via Chart.js), **Tableaux** (tableau demi-horaire/horaire, tableau mensuel par journée avec **comparaison Prévision vs Réel**, fiche résumé avec records du mois, cumul maxi 1 h et **DJU Chauffe/Froid base 18 °C**), **Prévisions** (14 jours à Champagne-sur-Seine), **Sauvegarde** (Download / Upload SQLite) et **Aide** (paramètres WSLink + API locale + diagnostic).
 
 ### Arborescence du dépôt
 
@@ -31,13 +34,15 @@ meteo/
 ├── README.md                # Documentation complète d'installation, WSLink, sauvegarde et Git
 ├── run.sh                   # Script exécutable de build et lancement Docker (ports 6584 et 6585)
 └── src/
-    ├── config.php           # Identifiants (1 / 1), fuseau Europe/Paris, chemin SQLite, rétention
-    ├── db.php               # Connexion PDO SQLite 3 (WAL), schéma, résumés et migration JSONL
-    ├── index.php            # Tableau de bord météo sombre à 7 onglets (SVG + Chart.js)
+    ├── config.php           # Identifiants (1 / 1), Champagne-sur-Seine (77430), chemin SQLite, rétention
+    ├── db.php               # Connexion PDO SQLite 3 (WAL), tables readings, daily_stats, forecasts, meta
+    ├── forecast.php         # Synchronisation Open-Meteo 14 jours et figeage quotidien Prévision vs Réel
+    ├── index.php            # Tableau de bord météo sombre à 8 onglets (SVG + Chart.js)
     ├── api/
     │   ├── meteo.php        # Endpoint d'ingestion WSLink / Wunderground (GET) & Ecowitt (POST)
     │   ├── data.php         # Endpoint JSON alimentant les jauges, bilans et graphiques depuis SQLite
-    │   ├── tableaux.php     # Endpoint SQLite des tableaux horaires/mensuels, records, DJU et climatologie
+    │   ├── tableaux.php     # Endpoint SQLite des tableaux horaires/mensuels, Prévu vs Réel, records et DJU
+    │   ├── previsions.php   # Endpoint JSON des prévisions à 14 jours (Champagne-sur-Seine, 77430)
     │   ├── live.php         # Endpoint JSON local pour applications tierces (CORS, ?fields=..., ?flat=1)
     │   └── backup.php       # Endpoint de sauvegarde (Download VACUUM INTO) et restauration (Upload)
     ├── assets/
